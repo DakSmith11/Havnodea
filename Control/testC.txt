@@ -1,1 +1,2 @@
 setting up the file structure
+// I hate VS code
