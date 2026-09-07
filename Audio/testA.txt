@@ -1,2 +1,6 @@
 setting up the file structure
 testing to see if I can edit/push
+
+oooo cool function
+does shit
+repeats
