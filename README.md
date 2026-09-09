@@ -13,14 +13,14 @@ A collection of code for Havnodea's project on taking choral work and producing 
 ## Setup
 
 
-Branch strategy recommendation since you have five people working on separate folders, a simple branch-per-feature approach works well:
-
-main — stable, working code only
-dev — integration branch where everyone merges their work before it goes to main
+Branch strategy recommendation since have five people working on separate folders, a simple branch-per-feature approach works well:
+    main — stable, working code only
+    dev — integration branch where everyone merges their work before it goes to main
 Each person works on their own branch, for example feature/audio-synthesis or feature/ui-dropdown, and opens a pull request into dev when their piece is ready
 
 # Environment Management
 pixi.dev
+https://pixi.prefix.dev/latest/#__tabbed_1_2 
 
 # Project Issues:
 Quality of Sound (Accurate Synthesis)
