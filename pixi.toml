@@ -1,0 +1,39 @@
+[workspace]
+authors = ["DakSmith11 <ddsbwh@umsystem.edu>"]
+channels = ["conda-forge"]
+name = "Havnodea"
+platforms = ["win-64", "osx-arm64", "linux-64"]
+version = "0.1.0"
+
+# --- Visual: Image processing and OMR ---
+[feature.visual.dependencies]
+python = ">=3.13"
+
+# --- UI: Application interface ---
+[feature.ui.dependencies]
+python = ">=3.13"
+
+# --- Backend: Orchestration layer ---
+[feature.backend.dependencies]
+python = ">=3.13"
+
+# --- Audio: C/C++ synthesis ---
+[feature.audio.dependencies]
+cxx-compiler = "*"
+
+# --- Control: Teensy remote (Arduino-style C) ---
+[feature.control.dependencies]
+# Teensy code is managed by Arduino IDE or PlatformIO outside of Pixi
+# No Pixi environment needed here
+cxx-compiler = "*"
+
+# --- Define the environments ---
+[environments]
+visual = ["visual"]
+ui = ["ui"]
+backend = ["backend"]
+audio = ["audio"]
+
+[tasks]
+
+[dependencies]

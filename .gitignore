@@ -1,0 +1,42 @@
+# Pixi environments (local installs, never commit these)
+.pixi/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# PyInstaller output
+dist/
+*.spec
+
+# VSCode
+.vscode/
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# Arduino/Teensy build artifacts
+*.elf
+*.hex
+*.bin
+Control/build/
+
+# C/C++ build artifacts
+build/
+*.o
+*.obj
+*.exe
+*.out
+*.a
+*.lib
+*.dll
+*.so

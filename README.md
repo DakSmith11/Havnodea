@@ -16,7 +16,15 @@ pixi.dev
 https://pixi.prefix.dev/latest/#__tabbed_1_2
 
 Download Pixi from their site
+run "pixi install" to update dependencies (do after a pull)
 
+Adding a dependency:
+'pixi add --feature <featureName (ie. visual, audio, ui)> <dependency (ie. opencv, pygame)>'
+-> "pixi add --feature visual opencv"
+
+Running code of a section/environment
+'pixi run --environment <featureName (ie. visual, audio, ui)> <language> <filePath>'
+-> "pixi run --environment ui python UI/main.py"
 
 
 Branch strategy recommendation since have five people working on separate folders, a simple branch-per-feature approach works well:

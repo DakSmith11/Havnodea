@@ -1,0 +1,29 @@
+# SCM syntax highlighting & preventing 3-way merges
+pixi.lock merge=binary linguist-language=YAML linguist-generated=true -diff
+
+# Pixi default
+pixi.lock merge=ours
+
+# Normalize line endings to LF for all text files
+* text=auto
+
+# Force LF for Python and C++ source files
+*.py text eol=lf
+*.cpp text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+
+# Force LF for config files
+*.toml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+
+# Treat lock file as binary to avoid messy diffs
+pixi.lock binary
+
+# Binary files — never touch line endings
+*.png binary
+*.jpg binary
+*.flac binary
+*.mid binary
+*.sf2 binary

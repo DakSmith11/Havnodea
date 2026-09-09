@@ -1,2 +1,4 @@
 setting up the file structure
-// I hate VS code
+
+This folder will likely just house the code for the Teensy. 
+This will need to be developed in Arduino studio IDE, not VSCode
