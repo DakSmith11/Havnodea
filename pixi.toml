@@ -33,6 +33,7 @@ visual = ["visual"]
 ui = ["ui"]
 backend = ["backend"]
 audio = ["audio"]
+control = ["control"]
 
 [tasks]
 
