@@ -1,7 +1,8 @@
 #include <iostream>
 #include "audio.h"
+using namespace std;
 
 void audioHello()
 {
-    std::cout << "Audio is connected!" << std::endl;
+    cout << "Audio is connected!" << endl;
 }
