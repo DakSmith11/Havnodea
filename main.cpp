@@ -1,22 +1,21 @@
-#include <iostream>
+#include <Arduino.h>
 
-#include "Audio/audio.h"
-#include "Backend/backend.h"
-#include "Control/control.h"
-#include "UI/ui.h"
-#include "Visual/visual.h"
-
-int main()
+void setup()
 {
-    std::cout << "Starting Havnodea..." << std::endl;
+    Serial.begin(9600);
 
-    audioHello();
-    backendHello();
-    controlHello();
-    uiHello();
-    visualHello();
+    pinMode(LED_BUILTIN, OUTPUT);
 
-    std::cout << "All modules connected successfully!" << std::endl;
+    Serial.println("Havnodea Teensy 4.1 started!");
+}
 
-    return 0;
+void loop()
+{
+    digitalWrite(LED_BUILTIN, HIGH);
+    Serial.println("LED ON");
+    delay(1000);
+
+    digitalWrite(LED_BUILTIN, LOW);
+    Serial.println("LED OFF");
+    delay(1000);
 }
