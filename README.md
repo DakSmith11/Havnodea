@@ -40,6 +40,12 @@ pixi install --environment control  # C/C++ environment (Control/Remote)
 Only install the environments relevant to what you are working on.
 Pixi will create the environment automatically — do not manually create anything inside `.pixi/`.
 
+This will create python, verify with:
+
+```bash
+pixi run --environment shared python --version
+```
+
 ---
 
 ### 3. Set Up VSCode Interpreter (Python only)
