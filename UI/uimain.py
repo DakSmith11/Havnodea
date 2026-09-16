@@ -131,4 +131,5 @@ class MusicPlayerUI(tk.Tk):
 
 if __name__ == "__main__":
     app = MusicPlayerUI()
-    app.mainloop()++
+    app.mainloop()+
+    
