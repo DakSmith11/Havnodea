@@ -397,4 +397,47 @@
 
     <script>
         function clearSearch() {
-           
+            document.getElementById('searchInput').value = '';
+            document.getElementById('searchInput').focus();
+        }
+
+        function toggleVoice(button) {
+            button.classList.toggle('active');
+        }
+
+        let isPlaying = false;
+        function togglePlay() {
+            const playBtn = document.getElementById('playBtn');
+            isPlaying = !isPlaying;
+            if (isPlaying) {
+                playBtn.innerHTML = '⏸';
+            } else {
+                playBtn.innerHTML = '▶';
+            }
+        }
+
+        function nextMeasure() {
+            const input = document.getElementById('measureInput');
+            let val = parseInt(input.value) || 0;
+            input.value = val + 1;
+        }
+
+        function submitSelection() {
+            const measure = document.getElementById('measureInput').value || "None";
+            const activeVoices = Array.from(document.querySelectorAll('.satb-btn.active'))
+                                     .map(btn => btn.innerText);
+
+            alert(`Submitted!\n- Measure: ${measure}\n- Selected Voices: ${activeVoices.length ? activeVoices.join(', ') : 'None'}`);
+        }
+
+        function goHome() {
+            alert("Navigating to Home Screen");
+        }
+
+        function addItem() {
+            alert("Add new sheet music functionality triggered.");
+        }
+    </script>
+</body>
+</html>
+
