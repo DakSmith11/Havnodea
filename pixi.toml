@@ -7,7 +7,8 @@ version = "0.1.0"
 
 # --- Visual: Image processing and OMR ---
 [feature.visual.dependencies]
-python = ">=3.13"
+python = ">=3.11"
+opencv = ">=5.0.0,<6"
 
 # --- UI: Application interface ---
 [feature.ui.dependencies]
@@ -22,9 +23,9 @@ python = ">=3.13"
 cxx-compiler = "*"
 
 # --- Control: Teensy remote (Arduino-style C) ---
-[feature.control.dependencies]
 # Teensy code is managed by Arduino IDE or PlatformIO outside of Pixi
 # No Pixi environment needed here
+[feature.control.dependencies]
 cxx-compiler = "*"
 
 # --- Define the environments ---
@@ -38,3 +39,4 @@ control = ["control"]
 [tasks]
 
 [dependencies]
+python = ">=3.14.7,<3.15"
