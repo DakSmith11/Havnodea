@@ -5,18 +5,11 @@ name = "Havnodea"
 platforms = ["win-64", "osx-arm64", "linux-64"]
 version = "0.1.0"
 
-# --- Visual: Image processing and OMR ---
-[feature.visual.dependencies]
-python = ">=3.11"
+# --- Shared Python environment for Visual, UI, and Backend ---
+[feature.shared.dependencies]
+python = ">=3.12,<3.13"
 opencv = ">=5.0.0,<6"
-
-# --- UI: Application interface ---
-[feature.ui.dependencies]
-python = ">=3.13"
-
-# --- Backend: Orchestration layer ---
-[feature.backend.dependencies]
-python = ">=3.13"
+# all python packages go here as you add them
 
 # --- Audio: C/C++ synthesis ---
 [feature.audio.dependencies]
@@ -30,13 +23,8 @@ cxx-compiler = "*"
 
 # --- Define the environments ---
 [environments]
-visual = ["visual"]
-ui = ["ui"]
-backend = ["backend"]
-audio = ["audio"]
-control = ["control"]
+shared = ["shared"]     # Visual, UI, and Backend all use this
+audio = ["audio"]       # Assuming in C based on DSP 
+control = ["control"]   # ArduinoC
 
 [tasks]
-
-[dependencies]
-python = ">=3.14.7,<3.15"
