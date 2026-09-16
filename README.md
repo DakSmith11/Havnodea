@@ -8,7 +8,7 @@ A collection of code for Havnodea's project on taking choral work and producing 
 - Visual/ — Image processing and OMR pipeline (OpenCV, oemer) -> MIDI (?)
 - Control/ — Wireless remote communication (pyserial, Teensy HID)
 - Backend/ — Interworking of files, UART Band, etc
-- UI/ — Application interface (Tkinter)
+- UI/ — Application interface (Tkinter),html(mostlikely)
 
 ## Environment Setup
 
