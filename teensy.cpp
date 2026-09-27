@@ -3,19 +3,14 @@
 void setup()
 {
     Serial.begin(9600);
-
-    pinMode(LED_BUILTIN, OUTPUT);
-
     Serial.println("Havnodea Teensy 4.1 started!");
 }
 
 void loop()
 {
-    digitalWrite(LED_BUILTIN, HIGH);
-    Serial.println("LED ON");
+    Serial.println("SOPRANO:ON");
     delay(1000);
 
-    digitalWrite(LED_BUILTIN, LOW);
-    Serial.println("LED OFF");
+    Serial.println("SOPRANO:OFF");
     delay(1000);
 }
