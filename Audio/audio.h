@@ -3,24 +3,14 @@
 
 #include <iostream>
 #include <string>
+#include <vector>
+#include "tinyxml2.h"
 
 using namespace std;
 using namespace tinyxml2;
 
-struct XMLNotes
-{
-    double startTime;
-    double duration;
-    double pitch;
-    int voice;
-};
-
+// Audio functions
 void audioHello();
-
 void audioPlay(string audioFile);
-
-void Mxml_Reader(string xmlFile);
-
-void Mxml_Convert_to_Struct(double startTime, double duration, double pitch);
 
 #endif
