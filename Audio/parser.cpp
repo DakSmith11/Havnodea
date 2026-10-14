@@ -269,7 +269,23 @@ void Mxml_Reader(string xmlFile, XML_Score& score) // Function to read MusicXML 
                 divisionsValue = divisions->IntText(1);
             }
         }
+   
+        for (XMLElement* direction = firstMeasure->FirstChildElement("direction"); direction != nullptr; direction = direction->NextSiblingElement("direction"))
+        {
+            XMLElement* sound = direction->FirstChildElement("sound");
+            if (sound != nullptr)
+            {
+                int tempoValue = sound->IntAttribute("tempo", 0);
+                if (tempoValue > 0)
+                {
+                    score.tempo = tempoValue;
+                    break; // Found a valid tempo, no need to check further
+                }
+            }
+        }
+   
     }
+
 
     // Part processing loop
 
