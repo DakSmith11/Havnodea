@@ -3,6 +3,10 @@
 // -------------------- PIN ASSIGNMENTS --------------------
 
 const int SOPRANO_SWITCH_PIN = 2;
+const int ALTO_SWITCH_PIN = 3;
+const int TENOR_SWITCH_PIN = 4;
+const int BASS_SWITCH_PIN = 5;
+const int PLAY_PAUSE_BUTTON_PIN = 6;
 
 
 // -------------------- CONTROLLER STATES --------------------
@@ -18,7 +22,9 @@ bool isPlaying = false;
 
 // Keeps track of the previous physical Soprano switch position
 int lastSopranoReading = HIGH;
-
+int lastAltoReading = HIGH;
+int lastTenorReading = HIGH;
+int lastBassReading = HIGH;
 
 // -------------------- VOICE COMMANDS --------------------
 
@@ -119,36 +125,130 @@ void setup()
 {
     Serial.begin(9600);
 
-    // Physical Soprano switch
     pinMode(SOPRANO_SWITCH_PIN, INPUT_PULLUP);
-
-    // Read the physical switch position when the Teensy starts
+    pinMode(ALTO_SWITCH_PIN, INPUT_PULLUP);
+    pinMode(TENOR_SWITCH_PIN, INPUT_PULLUP);
+    pinMode(BASS_SWITCH_PIN, INPUT_PULLUP);
+    pinMode(PLAY_PAUSE_BUTTON_PIN, INPUT_PULLUP);
     lastSopranoReading = digitalRead(SOPRANO_SWITCH_PIN);
+    lastAltoReading = digitalRead(ALTO_SWITCH_PIN);
+    lastTenorReading = digitalRead(TENOR_SWITCH_PIN);
+    lastBassReading = digitalRead(BASS_SWITCH_PIN);
 
-    // LOW means the switch is connected to GND
     sopranoEnabled = (lastSopranoReading == LOW);
+    altoEnabled = (lastAltoReading == LOW);
+    tenorEnabled = (lastTenorReading == LOW);
+    bassEnabled = (lastBassReading == LOW);
 
     Serial.println("Havnodea controller started!");
 
-    // Tell the PC the initial physical position of the Soprano switch
     sendVoiceCommand("S", sopranoEnabled);
+    sendVoiceCommand("A", altoEnabled);
+    sendVoiceCommand("T", tenorEnabled);
+    sendVoiceCommand("B", bassEnabled);
 }
 
 
 // -------------------- MAIN LOOP --------------------
 
+
 void loop()
 {
-    int reading = digitalRead(SOPRANO_SWITCH_PIN);
+    // SOPRANO
+    int currentSopranoReading = digitalRead(SOPRANO_SWITCH_PIN);
 
-    if (reading == LOW)
+    if (currentSopranoReading != lastSopranoReading)
     {
-        Serial.println("PIN 2 = LOW");
-    }
-    else
-    {
-        Serial.println("PIN 2 = HIGH");
+        delay(20);
+
+        currentSopranoReading = digitalRead(SOPRANO_SWITCH_PIN);
+
+        if (currentSopranoReading != lastSopranoReading)
+        {
+            lastSopranoReading = currentSopranoReading;
+            sopranoEnabled = (currentSopranoReading == LOW);
+
+            sendVoiceCommand("S", sopranoEnabled);
+        }
     }
 
-    delay(500);
+    // ALTO
+    int currentAltoReading = digitalRead(ALTO_SWITCH_PIN);
+
+    if (currentAltoReading != lastAltoReading)
+    {
+        delay(20);
+
+        currentAltoReading = digitalRead(ALTO_SWITCH_PIN);
+
+        if (currentAltoReading != lastAltoReading)
+        {
+            lastAltoReading = currentAltoReading;
+            altoEnabled = (currentAltoReading == LOW);
+
+            sendVoiceCommand("A", altoEnabled);
+        }
+    }
+
+    // TENOR
+    int currentTenorReading = digitalRead(TENOR_SWITCH_PIN);
+
+    if (currentTenorReading != lastTenorReading)
+    {
+        delay(20);
+
+        currentTenorReading = digitalRead(TENOR_SWITCH_PIN);
+
+        if (currentTenorReading != lastTenorReading)
+        {
+            lastTenorReading = currentTenorReading;
+            tenorEnabled = (currentTenorReading == LOW);
+
+            sendVoiceCommand("T", tenorEnabled);
+        }
+    }
+
+    // BASS
+    int currentBassReading = digitalRead(BASS_SWITCH_PIN);
+
+    if (currentBassReading != lastBassReading)
+    {
+        delay(20);
+
+        currentBassReading = digitalRead(BASS_SWITCH_PIN);
+
+        if (currentBassReading != lastBassReading)
+        {
+            lastBassReading = currentBassReading;
+            bassEnabled = (currentBassReading == LOW);
+
+            sendVoiceCommand("B", bassEnabled);
+        }
+    }
+    
+    
+    // PLAY/PAUSE BUTTON
+    static int lastPlayReading = HIGH;
+
+    int currentPlayReading = digitalRead(PLAY_PAUSE_BUTTON_PIN);
+
+    if (currentPlayReading != lastPlayReading)
+    {
+        delay(20); // Debounce
+
+        currentPlayReading = digitalRead(PLAY_PAUSE_BUTTON_PIN);
+
+        if (currentPlayReading != lastPlayReading)
+        {
+            lastPlayReading = currentPlayReading;
+
+            // Only toggle when the button is PRESSED
+            if (currentPlayReading == LOW)
+            {
+                togglePlayback();
+            }
+        }
+    }
+
+
 }
