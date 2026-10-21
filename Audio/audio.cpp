@@ -1,14 +1,17 @@
 #include <iostream>
 #include <string>
 #include "audio.h"
-using namespace std;
+#include "tinyxml2.h"
 
-void audioHello()
+using namespace std;
+using namespace tinyxml2;
+
+// Audio test functions
+void audioHello() // XH
 {
     cout << "Audio is connected!" << endl;
 }
-
-void audioPlay(string audioFile)
+void audioPlay(string audioFile) // XH
 {
     cout << "Playing audio file: " << audioFile << endl;
 }
