@@ -26,6 +26,8 @@ struct XML_Measure
 };
 struct XML_Score
 {
+    double tempo; // Stored for Synth
+
     vector<XML_Measure> measures;
 };
 
