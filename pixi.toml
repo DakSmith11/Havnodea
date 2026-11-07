@@ -9,6 +9,9 @@ version = "0.1.0"
 [feature.shared.dependencies]
 python = ">=3.12,<3.13"
 opencv = ">=5.0.0,<6"
+
+[feature.shared.pypi-dependencies]
+bleak = ">=3.0.2, <4"
 # all python packages go here as you add them
 
 # --- Audio: C/C++ synthesis ---

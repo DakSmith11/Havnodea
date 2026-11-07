@@ -8,6 +8,29 @@ const int TENOR_SWITCH_PIN = 4;
 const int BASS_SWITCH_PIN = 5;
 const int PLAY_PAUSE_BUTTON_PIN = 6;
 
+// -------------------- MEASURE BUTTON PINS --------------------
+
+// Array index represents the number being entered
+const int MEASURE_BUTTON_PINS[10] = {
+    16, // Number 0
+    7,  // Number 1
+    8,  // Number 2
+    9,  // Number 3
+    10, // Number 4
+    11, // Number 5
+    12, // Number 6
+    13, // Number 7
+    14, // Number 8
+    15  // Number 9
+};
+
+const int SUBMIT_BUTTON_PIN = 17;
+
+// Previous button states
+int lastMeasureReadings[10];
+int lastSubmitReading = HIGH;
+
+
 
 // -------------------- CONTROLLER STATES --------------------
 
@@ -28,22 +51,24 @@ int lastBassReading = HIGH;
 
 // -------------------- VOICE COMMANDS --------------------
 
-// Sends a voice ON/OFF command to the PC
+
 void sendVoiceCommand(const char* voice, bool enabled)
 {
+    const char* state = enabled ? "ON" : "OFF";
+
+    // Send command through USB
     Serial.print("VOICE:");
     Serial.print(voice);
     Serial.print(":");
+    Serial.println(state);
 
-    if (enabled)
-    {
-        Serial.println("ON");
-    }
-    else
-    {
-        Serial.println("OFF");
-    }
+    // Send the same command through HM-10 Bluetooth
+    Serial1.print("VOICE:");
+    Serial1.print(voice);
+    Serial1.print(":");
+    Serial1.println(state);
 }
+
 
 
 // These toggle functions are kept for now.
@@ -124,12 +149,28 @@ void submitMeasure()
 void setup()
 {
     Serial.begin(9600);
+    Serial1.begin(9600); // HM-10 Bluetooth communication
 
     pinMode(SOPRANO_SWITCH_PIN, INPUT_PULLUP);
     pinMode(ALTO_SWITCH_PIN, INPUT_PULLUP);
     pinMode(TENOR_SWITCH_PIN, INPUT_PULLUP);
     pinMode(BASS_SWITCH_PIN, INPUT_PULLUP);
     pinMode(PLAY_PAUSE_BUTTON_PIN, INPUT_PULLUP);
+    
+// Initialize all ten numeric buttons
+for (int digit = 0; digit < 10; digit++)
+{
+    pinMode(MEASURE_BUTTON_PINS[digit], INPUT_PULLUP);
+
+    lastMeasureReadings[digit] =
+        digitalRead(MEASURE_BUTTON_PINS[digit]);
+}
+
+// Initialize Submit button
+pinMode(SUBMIT_BUTTON_PIN, INPUT_PULLUP);
+lastSubmitReading = digitalRead(SUBMIT_BUTTON_PIN);
+
+    
     lastSopranoReading = digitalRead(SOPRANO_SWITCH_PIN);
     lastAltoReading = digitalRead(ALTO_SWITCH_PIN);
     lastTenorReading = digitalRead(TENOR_SWITCH_PIN);
@@ -249,6 +290,83 @@ void loop()
             }
         }
     }
+    
+    
+    
+// -------------------- MEASURE NUMBER BUTTONS --------------------
+
+for (int digit = 0; digit < 10; digit++)
+{
+    int currentReading =
+        digitalRead(MEASURE_BUTTON_PINS[digit]);
+
+    if (currentReading != lastMeasureReadings[digit])
+    {
+        delay(20); // Debounce
+
+        currentReading =
+            digitalRead(MEASURE_BUTTON_PINS[digit]);
+
+        if (currentReading != lastMeasureReadings[digit])
+        {
+            lastMeasureReadings[digit] = currentReading;
+
+            // Register only button presses
+            if (currentReading == LOW)
+            {
+                addMeasureDigit(digit);
+
+                Serial.print("MEASURE INPUT: ");
+                Serial.println(currentMeasure);
+            }
+        }
+    }
+}
+
+// -------------------- SUBMIT BUTTON --------------------
+
+int currentSubmitReading = digitalRead(SUBMIT_BUTTON_PIN);
+
+if (currentSubmitReading != lastSubmitReading)
+{
+    delay(20); // Debounce
+
+    currentSubmitReading = digitalRead(SUBMIT_BUTTON_PIN);
+
+    if (currentSubmitReading != lastSubmitReading)
+    {
+        lastSubmitReading = currentSubmitReading;
+
+        if (currentSubmitReading == LOW)
+        {
+            submitMeasure();
+        }
+    }
+}
+
+
+    // -------------------- HM-10 BLUETOOTH TEST --------------------
+
+    // Enter 't' in the USB Serial Monitor to test the HM-10
+    if (Serial.available() > 0)
+    {
+        char command = Serial.read();
+
+        if (command == 't')
+        {
+            Serial1.print("AT");
+            Serial.println("AT command sent to HM-10");
+        }
+    }
+
+    // Display responses from the HM-10 on the USB Serial Monitor
+    while (Serial1.available() > 0)
+    {
+        Serial.write(Serial1.read());
+    }
+
+
+
 
 
 }
