@@ -1,0 +1,3 @@
+[submodule "HOMR"]
+	path = HOMR
+	url = https://github.com/liebharc/homr.git
