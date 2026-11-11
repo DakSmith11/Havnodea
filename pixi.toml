@@ -8,10 +8,12 @@ version = "0.1.0"
 # --- Shared Python environment for Visual, UI, and Backend ---
 [feature.shared.dependencies]
 python = ">=3.12,<3.13"
-opencv = ">=5.0.0,<6"
 
 [feature.shared.pypi-dependencies]
 bleak = ">=3.0.2, <4"
+
+[feature.shared.target.win-64.pypi-dependencies]
+homr = { path = 'C:\Users\Jake Orrange\OneDrive\Desktop\Senior Design\Havnodea\HOMR', extras = ["cpu"] }
 # all python packages go here as you add them
 
 # --- Audio: C/C++ synthesis ---
