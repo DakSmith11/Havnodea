@@ -40,7 +40,10 @@ async def main():
     print("HM-10 found! Connecting...")
 
     try:
-        async with BleakClient(device) as client:
+        async with BleakClient(
+            device,
+            winrt={"use_cached_services": False}
+        ) as client:
             print("Bluetooth connected!")
 
             await client.start_notify(
@@ -49,7 +52,7 @@ async def main():
             )
 
             print("Listening for Teensy commands...")
-            print("Press your physical SATB switches.")
+            print("Press your physical buttons.")
             print("Press Ctrl+C to stop.")
 
             await asyncio.Event().wait()

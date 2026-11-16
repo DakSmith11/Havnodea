@@ -7,6 +7,7 @@ const int ALTO_SWITCH_PIN = 3;
 const int TENOR_SWITCH_PIN = 4;
 const int BASS_SWITCH_PIN = 5;
 const int PLAY_PAUSE_BUTTON_PIN = 6;
+const int NEXT_BUTTON_PIN = 18;
 
 // -------------------- MEASURE BUTTON PINS --------------------
 
@@ -101,29 +102,40 @@ void toggleBass()
 
 // -------------------- PLAYBACK --------------------
 
+
 void togglePlayback()
 {
     isPlaying = !isPlaying;
 
     if (isPlaying)
     {
-        Serial.println("PLAY");
+        Serial.println("PLAY");   // USB
+        Serial1.println("PLAY");  // Bluetooth
     }
     else
     {
-        Serial.println("PAUSE");
+        Serial.println("PAUSE");   // USB
+        Serial1.println("PAUSE");  // Bluetooth
     }
 }
+
 
 
 // -------------------- MEASURE SELECTION --------------------
 
 // Sends a measure selection to the PC
+
 void sendMeasureCommand(int measure)
 {
+    // Send through USB
     Serial.print("MEASURE:");
     Serial.println(measure);
+
+    // Send through HM-10 Bluetooth
+    Serial1.print("MEASURE:");
+    Serial1.println(measure);
 }
+
 
 void addMeasureDigit(int digit)
 {
@@ -133,15 +145,19 @@ void addMeasureDigit(int digit)
     }
 }
 
+
 void submitMeasure()
 {
     if (currentMeasure > 0)
     {
+        // Send the selected measure over USB and Bluetooth
         sendMeasureCommand(currentMeasure);
 
+        // Clear the input for the next measure
         currentMeasure = 0;
     }
 }
+
 
 
 // -------------------- SETUP --------------------
@@ -156,6 +172,7 @@ void setup()
     pinMode(TENOR_SWITCH_PIN, INPUT_PULLUP);
     pinMode(BASS_SWITCH_PIN, INPUT_PULLUP);
     pinMode(PLAY_PAUSE_BUTTON_PIN, INPUT_PULLUP);
+    pinMode(NEXT_BUTTON_PIN, INPUT_PULLUP);
     
 // Initialize all ten numeric buttons
 for (int digit = 0; digit < 10; digit++)
@@ -315,9 +332,14 @@ for (int digit = 0; digit < 10; digit++)
             if (currentReading == LOW)
             {
                 addMeasureDigit(digit);
-
+                
+                // Display measure input via usb
                 Serial.print("MEASURE INPUT: ");
                 Serial.println(currentMeasure);
+
+                // Display measure input via bluetooth
+                Serial1.print("MEASURE INPUT: ");
+                Serial1.println(currentMeasure);
             }
         }
     }
@@ -355,7 +377,7 @@ if (currentSubmitReading != lastSubmitReading)
         if (command == 't')
         {
             Serial1.print("AT");
-            Serial.println("AT command sent to HM-10");
+            Serial1.println("AT command sent to HM-10");
         }
     }
 
@@ -365,6 +387,39 @@ if (currentSubmitReading != lastSubmitReading)
         Serial.write(Serial1.read());
     }
 
+
+    // ========================================
+    // NEXT / SKIP BUTTON
+    // ========================================
+
+    static bool nextLastReading = HIGH;
+    static bool nextStableState = HIGH;
+    static unsigned long nextLastDebounceTime = 0;
+
+    bool nextReading = digitalRead(NEXT_BUTTON_PIN);
+
+    if (nextReading != nextLastReading)
+    {
+        nextLastDebounceTime = millis();
+    }
+
+    // Debounce the button
+    if ((millis() - nextLastDebounceTime) > 50)
+    {
+        if (nextReading != nextStableState)
+        {
+            nextStableState = nextReading;
+
+            // Send NEXT only when the button is pressed
+            if (nextStableState == LOW)
+            {
+                Serial.println("NEXT");
+                Serial1.println("NEXT");
+            }
+        }
+    }
+
+    nextLastReading = nextReading;
 
 
 
