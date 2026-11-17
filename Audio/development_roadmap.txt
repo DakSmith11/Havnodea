@@ -1,0 +1,51 @@
+CORE ROADMAP / SCOPE CONTROL  -  NOV 17, 2026
+
+DEVELOPMENT PRINCIPLE:
+Complete essential functionality and reuse verified modules. Do not modify
+approved piano timbres unless a failure directly blocks the product.
+Consolidate tests: source compile -> short smoke tests, STOP on failure ->
+existing regressions -> actual full-hymn playback and interaction tests.
+
+1. PARSER: Core implemented and previously tested.
+   - MusicXML to performed score; part/staff/voice identity; repeats/ties.
+   - Remaining: real hymn fixture coverage and unsupported notation policy.
+   - Do not expand full MusicXML standard without demonstrated need.
+
+2. SYNTH: Core implemented and previously tested.
+   - Approved C1-C6, C7/C8, interpolated C1-C8, raw channel rendering.
+   - Remaining: real-song audio checks; input and memory/resource safeguards.
+   - Sound tuning deferred.
+
+3. PLAYBACK: Initial native transport and mixer implemented.
+   - Play/pause/stop, seek by sample/written/performed measure,
+     source-channel gains, enable/disable, mono output blocks.
+   - Remaining: low-latency device-adapter and safe command delivery.
+
+4. FILTER: Initial source-to-SATB/Piano group manager implemented.
+   - Requires explicit group mapping; cannot separate notes that already
+     share a single source voice/channel.
+   - Remaining: backend-owned mapping import/persistence, actual hymn tests.
+
+5. PYTHON INTEGRATION: CURRENT REFERENCE DELIVERABLE.
+   - Optional pybind11 facade + build instructions and Python example.
+   - Alternative options: CLI/subprocess, C ABI library.
+   - Backend collaborator chooses interoperable approach.
+   - Avoid implementing a competing C++ backend.
+
+6. LOCAL STORAGE/CACHE: PENDING, BACKEND-OWNED.
+   - Store original MusicXML, song metadata, channel mappings, cached renders.
+   - Version cache by source checksum and renderer settings.
+
+7. DESKTOP/AUDIO/REMOTE: PENDING.
+   - Python backend/UI/remote controls; audio adapter matching sample rate.
+   - High-priority audio thread-safety design required before deployment.
+
+8. INTEGRATION GATES: PENDING FULL APPLICATION.
+   - Quick stop-on-failure gates -> 45 established parser/synth regressions ->
+     channel/measure/filter playback tests -> real hymn and remote tests.
+
+AVOID UNNECESSARY EDITS:
+- Do not rewrite existing parser/synth functions for bridge convenience.
+- Keep the C++ DSP pipeline device- and Python-independent.
+- Treat this pybind11 bridge as selectable, not mandatory.
+- Record interface changes and ownership/threading decisions in .txt files.

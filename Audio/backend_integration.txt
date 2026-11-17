@@ -1,0 +1,53 @@
+BACKEND HANDOFF - PYTHON TEAM
+STATUS: INTEGRATION OPTION, NOT A REQUIREMENT
+
+ARCHITECTURE:
+Python backend owns application commands, catalog, filter assignments and
+persistent storage policy. C++ remains responsible for MusicXML parsing,
+performed-score construction, synthesis, raw synchronized tracks, transport
+and source-channel mixing. Optional pybind11 NativeSession connects them.
+
+RECOMMENDED COMMAND FLOW:
+1. Backend chooses a local MusicXML path and validates file/location policy.
+2. NativeSession.load_musicxml(path) offline imports and renders.
+3. Backend requests channels() and measure_cues().
+4. Backend loads persisted/user-confirmed source-channel->SATB/Piano mapping.
+5. Backend calls configure_filters(assignments) once for each newly loaded song.
+6. Backend sets group, channel and master gains then calls play().
+7. Device adapter consumes audio blocks, or a future native adapter pulls
+   directly from Playback_Engine under a real-time-safe protocol.
+8. UI/remote inputs call pause/stop/seek_measure/set group controls.
+9. Backend unloads only after output stream is stopped or synchronized.
+
+CHOOSE ONE INTEROP PATH:
+- Option 1 (included): pybind11 module `music_engine`.
+- Option 2: C++ command-line process + JSON/WAV exchange.
+- Option 3: C ABI library + Python ctypes/cffi.
+Selection belongs to Python teammate and project team. Do not require
+backend developer to adopt pybind11 just because a reference exists.
+
+DATA HANDOFF:
+- Channel identity = (part_id, staff, voice), never auto-assume SATB.
+- Measure navigation = written number + performed occurrence or performed index.
+- All channel sample buffers share same zero-time origin and totalSamples.
+- Audio output contract = float32 mono block at declared sample_rate.
+- Full song imported/parsed once; playback/filter changes reuse rendered audio.
+- Cache invalidation must account for source file checksum, renderer version,
+  sample rate, and any render-affecting settings.
+
+PROCESSING AND SAFETY:
+- Do not call Python for each individual audio sample.
+- Device callback thread must not block on import/render or acquire a mutex
+  shared with long backend jobs; design native lock-free/queued control later.
+- Treat malformed MusicXML and huge files as untrusted: impose file size,
+  song length, track count and peak memory limits at import boundary.
+- Handle duplicate measure labels and repeated occurrences deliberately.
+- Silence/empty score is currently unsupported by Playback_Engine; render
+  may succeed without playable channels.
+
+UNRESOLVED INTEGRATION DECISIONS:
+- pybind11 vs CLI vs C ABI (explicitly optional).
+- Python audio adapter and Windows distribution packaging.
+- How the backend stores a song's channel-group mapping and unique song ID.
+- Which thread owns a native audio callback, and nonblocking command queue.
+- Local cache format and invalidation/version policy.
