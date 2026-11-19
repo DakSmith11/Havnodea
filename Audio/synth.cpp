@@ -78,36 +78,67 @@ double Get_Profile_Blend(int midiPitch)
 
     return max(0.0, min(1.0, blend));
 }
-bool Synthing_Note(const Note& note, double BPM, Synthed_Note& synthNote)
+
+bool Synthing_Note( const Note& note, double BPM, Synthed_Note& synthNote)
 {
-    if(BPM <= 0 || !isfinite(BPM)) // Check for invalid BPM value
+    if (BPM <= 0.0 || !isfinite(BPM))
     {
         cout << "Warning: Invalid BPM value. Using default BPM of 120." << endl;
         BPM = 120.0;
     }
-    if (!isfinite(note.startBeat) ||
-        !isfinite(note.durationBeats) ||
-        note.startBeat < 0.0 ||
-        note.durationBeats <= 0.0 ||
-        note.pitch < 0 ||
+
+    if (!isfinite(note.startBeat) || !isfinite(note.durationBeats) ||
+        note.startBeat < 0.0 || note.durationBeats <= 0.0 || note.pitch < 0 ||
         note.pitch > 127)
     {
         cout << "Warning: Invalid note information." << endl;
         return false;
     }
 
-    // Convert note timing from beats to seconds based on BPM
-    synthNote.startTime_sec = note.startBeat * 60.0 / BPM;
-    synthNote.duration_sec = note.durationBeats * 60.0 / BPM;
-    synthNote.frequency_Hz = 440.0 * pow(2.0, (note.pitch - 69) / 12.0); // Convert MIDI pitch to frequency
-    synthNote.startSample = static_cast<size_t>(llround(synthNote.startTime_sec * DEFAULT_SAMPLE_RATE));
-    synthNote.durationSample = static_cast<size_t>(llround(synthNote.duration_sec * DEFAULT_SAMPLE_RATE));
-    
-    // Preserve source identity for channel generation.
-    synthNote.partID = note.partID;
-    synthNote.staff = note.staff;
-    synthNote.voice = note.voice;
-    
+    // Compute using additional precision where available.
+    const long double startSeconds = static_cast<long double>(note.startBeat) * 60.0L / BPM;
+    const long double durationSeconds = static_cast<long double>(note.durationBeats) * 60.0L / BPM;
+    const long double startSamples = startSeconds * DEFAULT_SAMPLE_RATE;
+    const long double durationSamples = durationSeconds * DEFAULT_SAMPLE_RATE;
+
+    if (!isfinite(startSamples) || !isfinite(durationSamples) ||
+        startSamples < 0.0L || durationSamples < 0.5L)
+    { return false; }
+
+    // Match the existing nearest-integer timing policy.
+    const long double roundedStart = round(startSamples);
+    const long double roundedDuration = round(durationSamples);
+
+    // Ensure conversions fit both llround and size_t.
+    const long double integerLimit = static_cast<long double>(numeric_limits<long long>::max());
+    const long double sizeLimit = static_cast<long double>(numeric_limits<size_t>::max());
+
+    if (!isfinite(roundedStart) || !isfinite(roundedDuration) ||
+        roundedStart >= integerLimit || roundedDuration >= integerLimit ||
+        roundedStart >= sizeLimit || roundedDuration >= sizeLimit || roundedDuration < 1.0L)
+    { return false; }
+
+    const size_t startIndex = static_cast<size_t>(roundedStart);
+    const size_t durationCount = static_cast<size_t>(roundedDuration);
+
+    // Ensure end-of-note arithmetic cannot overflow.
+    if (durationCount > numeric_limits<size_t>::max() - startIndex)
+    { return false; }
+
+    // Construct a valid result before modifying output.
+    Synthed_Note converted;
+
+    converted.startTime_sec = static_cast<double>(startSeconds);
+    converted.duration_sec = static_cast<double>(durationSeconds);
+    converted.frequency_Hz = 440.0 * pow(2.0, (note.pitch - 69) / 12.0);
+    converted.startSample = startIndex;
+    converted.durationSample = durationCount;
+    converted.partID = note.partID;
+    converted.staff = note.staff;
+    converted.voice = note.voice;
+
+    synthNote = move(converted);
+
     return true;
 }
 bool Get_C7toC8_Reference_Partials(int midiPitch, vector<Piano_Partial>& partials)
@@ -1063,7 +1094,7 @@ bool Mix_Note_Waves(const vector<Synthed_Note>& synthNotes, vector<double>& audi
 
     return true;
 }
-bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model)
+bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model, const Render_Limits& limits)
 {
     // Generate synchronized audio channels and measure cues.
     // Returns false if rendering cannot be completed.
@@ -1075,6 +1106,17 @@ bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model)
     if (!isfinite(song.BPM) || song.BPM <= 0.0)
     { return false; }
 
+    // Reject excessive note counts before allocating
+    // the synthesized-note collection.
+    size_t totalNotes = 0;
+
+    for (const Measure& measure : song.measures)
+    {
+        if (totalNotes > limits.maxNotes || measure.notes.size() > limits.maxNotes - totalNotes)
+        { return false; }
+
+        totalNotes += measure.notes.size();
+    }
 
     // Validate all notes before rendering.
     // Prevent malformed notes from being silently skipped.
@@ -1101,6 +1143,11 @@ bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model)
     }
 
     const auto synthNotes = Build_Synthed_Notes(song);
+
+    // Every validated note must be successfully converted.
+    // A failed conversion must not silently remove music.
+    if (synthNotes.size() != totalNotes)
+    { return false; }
 
     // Convert an absolute beat position to a sample
     // position, checking the numeric range first.
@@ -1177,6 +1224,9 @@ bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model)
 
         if (channelIndex == result.channels.size())
         {
+            if (result.channels.size() >= limits.maxChannels)
+            { return false; }
+
             Rendered_Channel channel;
             channel.key.partID = note.partID;
             channel.key.staff = note.staff;
@@ -1187,6 +1237,24 @@ bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model)
         }
 
         groupedNotes[channelIndex].push_back(note);
+    }
+
+    // Validate the final synchronized audio size before
+    // allocating the individual channel sample buffers.
+    if (result.totalSamples > limits.maxTotalSamples ||
+    result.channels.size() > limits.maxChannels)
+    { return false; }
+
+    if (!result.channels.empty() && result.totalSamples > 0)
+    {
+        // Division first prevents multiplication overflow.
+        if (result.totalSamples > limits.maxAudioBytes / sizeof(double))
+        { return false; }
+
+        const uint64_t bytesPerChannel = static_cast<uint64_t>(result.totalSamples) * sizeof(double);
+
+        if (result.channels.size() > limits.maxAudioBytes / bytesPerChannel)
+        { return false; }
     }
 
     // Render each channel against the same timeline.

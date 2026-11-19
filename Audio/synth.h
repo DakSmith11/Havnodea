@@ -95,6 +95,21 @@ struct Rendered_Song // Complete song data handed to the backend.
     vector<Rendered_Channel> channels;
     vector<Measure_Cue> measures;
 };
+struct Render_Limits
+{
+    // Maximum number of notes processed per song.
+    size_t maxNotes = 200000;
+
+    // Maximum independent source channels.
+    size_t maxChannels = 32;
+
+    // Maximum duration: 30 minutes at 44.1 kHz.
+    size_t maxTotalSamples = 44100ULL * 60 * 30;
+
+    // Maximum final channel-audio allocation: 512 MiB.
+    uint64_t maxAudioBytes = 512ULL * 1024 * 1024;
+};
+
 struct Piano_Partial
 {
     // Relative strength of this partial.
@@ -193,6 +208,6 @@ void Blend_Waves(const vector<Synthed_Note>& synthNotes, vector<double>& audioBu
 void Normalize_Audio(vector<double>& audioBuffer, double targetPeak = 0.95);
 
 bool Mix_Note_Waves(const vector<Synthed_Note>& synthNotes, vector<double>& audioBuffer, size_t totalSamples, Piano_Model model);
-bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model = Piano_Model::Automatic);
+bool Render_Song(const Song& song, Rendered_Song& output, Piano_Model model = Piano_Model::Automatic, const Render_Limits& limits = {});
 
 #endif

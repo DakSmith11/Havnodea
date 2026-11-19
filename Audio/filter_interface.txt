@@ -1,7 +1,7 @@
 
 MODULE: FILTER MANAGER
 FILES: filter.h / filter.cpp
-STATUS: Initial C++ implementation
+STATUS: IMPLEMENTED native filter manager; full integration testing remains
 
 PURPOSE:
 Map MusicXML source channels to user-facing
@@ -47,7 +47,8 @@ IMPORTANT:
 - All source channels must have assignments.
 
 PYTHON INTEGRATION:
-Python bridge not yet implemented.
+An OPTIONAL pybind11 NativeSession bridge is present as reference code,
+but selection and production integration are NOT finalized.
 
 EXPECTED COMMANDS:
 Set filter group enabled/disabled.
@@ -61,4 +62,4 @@ LIMITATIONS:
 No automatic hymn voice classification.
 No per-group volume preset system yet.
 No source-channel splitting.
-No persistent filter assignments yet.
+No persistent filter assignments yet (backend ownership).

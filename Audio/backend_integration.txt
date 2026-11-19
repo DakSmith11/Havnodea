@@ -34,20 +34,28 @@ DATA HANDOFF:
 - Full song imported/parsed once; playback/filter changes reuse rendered audio.
 - Cache invalidation must account for source file checksum, renderer version,
   sample rate, and any render-affecting settings.
+- Native storage Save_Rendered_Song/Load_Rendered_Song are IMPLEMENTED but are
+  NOT exposed through the optional NativeSession bridge.
 
 PROCESSING AND SAFETY:
 - Do not call Python for each individual audio sample.
 - Device callback thread must not block on import/render or acquire a mutex
   shared with long backend jobs; design native lock-free/queued control later.
-- Treat malformed MusicXML and huge files as untrusted: impose file size,
-  song length, track count and peak memory limits at import boundary.
+- Treat malformed MusicXML and huge files as untrusted. Render_Limits now
+  restricts notes, channel count, total samples, and final channel-audio bytes;
+  file size, import complexity, and peak transient allocations still need
+  separate policy and testing at the import boundary.
 - Handle duplicate measure labels and repeated occurrences deliberately.
-- Silence/empty score is currently unsupported by Playback_Engine; render
-  may succeed without playable channels.
+- Silence/empty score is unsupported by Playback_Engine and cache storage.
+  The uploaded Render_Song still permits an empty channel result; recommended
+  Pass 1 follow-up: reject empty synthNotes at Render_Song boundary.
+  This proposed change is NOT confirmed in the uploaded archive.
 
 UNRESOLVED INTEGRATION DECISIONS:
 - pybind11 vs CLI vs C ABI (explicitly optional).
 - Python audio adapter and Windows distribution packaging.
 - How the backend stores a song's channel-group mapping and unique song ID.
 - Which thread owns a native audio callback, and nonblocking command queue.
-- Local cache format and invalidation/version policy.
+- Local cache invalidation/version policy (binary VERSION=1 exists; the
+  renderer version is NOT embedded in it).
+- Whether empty/rest-only scores should become supported in a later release.

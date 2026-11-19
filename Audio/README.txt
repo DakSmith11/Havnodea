@@ -1,28 +1,26 @@
-OPTIONAL pybind11 BRIDGE REFERENCE
+AUDIO C++ MODULE DOCUMENTATION -- 2026-11-19
+storage.h/storage.cpp: optional binary Rendered_Song cache serializer.
+Core modules: parser, synth, playback, filter.
+Optional reference module: python_bridge.cpp (pybind11).
+Documentation: parser_interface.txt, synth_interface.txt, playback_interface.txt,
+filter_interface.txt, storage_interface.txt, python_bridge_interface.txt,
+backend_integration.txt, development_roadmap.txt.
+test_storage.cpp: standalone small testing harness.
+storage_interface.txt: native API and Python integration responsibilities.
+development_roadmap.txt: current roadmap and deferred scope.
 
-This package demonstrates Python -> C++ interoperability, NOT a requirement.
-Use only python_bridge.cpp, CMakeLists.txt and *.txt / python_example.py as
-proposed additions. The bundled parser/synth/playback/filter/tinyxml2 source
-files are TEST FIXTURES copied from previously supplied/verified versions.
-DO NOT overwrite your finalized project modules with these copies.
+Test (Linux):
+g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic \
+  -fsanitize=address,undefined -fno-omit-frame-pointer \
+  test_storage.cpp storage.cpp -o test_storage
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./test_storage
 
-BUILD ON THE PYTHON DEVELOPER'S MACHINE:
-  python -m pip install pybind11 cmake
-  cmake -S . -B build -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
-  cmake --build build --config Release
-Place music_engine extension in Python import path.
+Use your latest synth.h, parser.h, and tinyxml2.h when incorporating.
+These documentation files are updated copies, not edits to your original
+Audio.zip source. Replace them in your repository after review.
+The existing testA.txt is a scratch note and is NOT revised as documentation.
+The empty requirements.txt is not a documentation file.
 
-IN THIS SESSION:
-- `python_bridge.cpp` compiled and imported using available vendored pybind11
-  headers from the local environment (standalone pip pybind11 absent).
-- End-to-end test loaded test_fixture.musicxml, created channel and measure
-  metadata, configured one filter, performed play/read/seek/pause/unload.
-- pybind11 macro emitted a pedantic warning in this environment; source code
-  compiled successfully. This is framework/header-specific.
-- Real-time audio callback, Windows build, and Python distribution are NOT
-  verified by this smoke test.
-
-NOTABLE LIMITATION OBSERVED:
-- Disabling a filter immediately before playback still applies smoothing;
-  first ~5ms may contain an audible tail from the initial channel gain.
-  Resolve during playback/device integration if required.
+CMake remains unmodified and its current Python/pybind11 requirement is
+documented in the roadmap and optional bridge interface.
+No absolute memory-leak guarantee is possible from finite tests.

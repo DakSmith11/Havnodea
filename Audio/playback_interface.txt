@@ -1,7 +1,9 @@
-PLAYBACK MODULE INTERFACE — VERSION 0.1 (PROTOTYPE)
+PLAYBACK MODULE INTERFACE — VERSION 0.1 (PROTOTYPE; 2026-11-19 REVIEW)
 FILES: playback.h / playback.cpp
 INTEGRATION STATUS: C++ reference implementation and standalone smoke test complete.
-NOT YET CONNECTED: Python bridge, OS audio device, SATB assignment mapping.
+OPTIONAL ADAPTER PRESENT: python_bridge.cpp reference wraps playback, but its
+integration choice is not final. NOT YET CONNECTED: OS audio device or
+backend-managed persisted SATB assignments.
 
 PURPOSE
 Consume a previously generated Rendered_Song without reparsing or synthesizing.

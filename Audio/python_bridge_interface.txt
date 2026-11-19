@@ -15,8 +15,8 @@ PYTHON ENVIRONMENT COMPATIBILITY
 Environment Manager:
 Pixi
 
-Target Python Versions:
-3.11 and 3.12
+Possible Python Versions:
+3.11 or 3.12; exact Pixi environment is UNCONFIRMED
 
 Integration Method:
 Optional pybind11 native extension
@@ -53,6 +53,9 @@ BUILD:
          cmake --build build --config Release
 - Native dependencies: parser.cpp/h, synth.cpp/h, playback.cpp/h,
   filter.cpp/h, tinyxml2.cpp/h.
+- CURRENT CMakeLists.txt requires Python/pybind11 unconditionally and does
+  not include storage.cpp in its extension target. A native-only option and
+  storage integration are recommended but NOT implemented.
 - Ensure the importable extension matches the backend's Python version,
   operating system and processor architecture. Keep Python/C++ ABI compatible.
 
@@ -115,13 +118,16 @@ DATA / FORMATS:
 - Written measures may repeat; occurrence is zero-based performed occurrence.
 
 KNOWN LIMITATIONS:
-- No song library persistence or serialized rendered-audio cache.
+- No song library persistence. Native VERSION=1 rendered-audio cache APIs
+  exist in storage.cpp, but are not exposed in NativeSession.
 - No device adapter, remote command handling or application UI.
 - A source ChannelKey may be assigned to multiple groups; group membership
   is inclusive, not independent extraction of mixed voices.
 - Playback gain smoothing can leave a brief fade when muting at song start.
-- Current underlying Playback_Engine does not accept rest-only songs.
-- Resource limits and unrestricted-file hardening are not yet complete.
+- Playback_Engine does not accept rest-only songs. The uploaded Render_Song
+  may still return success with zero channels; NativeSession rejects these.
+- Render_Limits are implemented in synth, but input file/import complexity
+  and peak transient memory limits need additional validation.
 - Timing/repeat notation supported subset only; no tempo-event map.
 - Use the finalized Parser/Synth source when integrating; the bundled copies
   here are compile/test reference snapshots and must not overwrite team files.

@@ -1,51 +1,50 @@
-CORE ROADMAP / SCOPE CONTROL  -  NOV 17, 2026
+CORE DEVELOPMENT ROADMAP -- UPDATED 2026-11-19
+STATUS TERMS: IMPLEMENTED = visible in uploaded source; TESTED = covered by
+specified checks; PROPOSED = recommended but not confirmed; DEFERRED = later.
 
-DEVELOPMENT PRINCIPLE:
-Complete essential functionality and reuse verified modules. Do not modify
-approved piano timbres unless a failure directly blocks the product.
-Consolidate tests: source compile -> short smoke tests, STOP on failure ->
-existing regressions -> actual full-hymn playback and interaction tests.
+PASS 1 - NATIVE RELIABILITY
+1. Parser/Synth musical path: IMPLEMENTED; earlier limited regressions passed.
+   Full multi-part hymn/repeat/tie tests are still needed.
+2. Synth sample conversion: IMPLEMENTED finite/range/overflow guards in
+   Synthing_Note; Render_Song validates input and checks successful conversion
+   count. Render_Limits limits notes, channels, final duration and output bytes.
+   Transient memory peaks and extreme input stress remain to verify.
+3. Storage: IMPLEMENTED VERSION=1 checksum, checked file-size arithmetic,
+   validation, strong failed-load output preservation, UTF-8 -> filesystem paths,
+   same-directory temporary saves, flush/close/size check and replace-on-commit.
+   NOT YET VERIFIED: Windows long/Unicode paths, locked/read-only destinations,
+   strict crash/power-loss durability, stress and native Windows diagnostics.
+4. Playback: IMPLEMENTED channel mixing, filter/gain controls, seeking, and
+   approximately 5ms channel gain smoothing. Not intrinsically thread-safe.
+5. Filter: IMPLEMENTED explicit group mapping for SATB/Piano. No automatic
+   voice classification; assignments reset on song replacement.
+6. Empty/rest-only song policy: PROPOSED Render_Song guard to reject zero
+   synthesized notes. In the uploaded archive, Render_Song can still return
+   a no-channel result, which Playback and Storage reject.
 
-1. PARSER: Core implemented and previously tested.
-   - MusicXML to performed score; part/staff/voice identity; repeats/ties.
-   - Remaining: real hymn fixture coverage and unsupported notation policy.
-   - Do not expand full MusicXML standard without demonstrated need.
+PASS 1 ACCEPTANCE GATES
+G1 C++17 compile six native modules (previous isolated/integration smoke pass).
+G2 Round-trip and checksum, exact channels/cues, Unicode file paths.
+G3 Failure atomicity, replacement/locked/read-only and temp cleanup.
+G4 Truncation/corruption/overflow/nonfinite/duplicate-key/invalid-cue cases.
+G5 Parser/synthesis/playback/filter and real-hymn audio regression.
+G6 Resource limit and peak RAM stress on target platform.
+G7 ASan/UBSan/LSan where available; Windows diagnostics as appropriate.
+G8 Windows/Pixi integration only after platform/toolchain is finalized.
+Previously reported isolated/integration tests do NOT sign off G1-G8 as a whole.
 
-2. SYNTH: Core implemented and previously tested.
-   - Approved C1-C6, C7/C8, interpolated C1-C8, raw channel rendering.
-   - Remaining: real-song audio checks; input and memory/resource safeguards.
-   - Sound tuning deferred.
+PASS 2 / TEAM INTEGRATION
+- Structured parser diagnostics: distinguish clean import, recovered notes,
+  warnings, failure. Do not change musical recovery without coordinated review.
+- Optional pybind11 bridge cache methods, ONLY if that interface is selected.
+  The backend owns IDs, persistent song catalog, renderer-version cache policy.
+- Optional CMake native-only build: current CMakeLists.txt still requires
+  pybind11/Python and does NOT compile storage.cpp into the extension.
+  This build-file change is PROPOSED, NOT in .txt documentation itself.
+- Python/audio callback command synchronization, device driver, UI/remote:
+  DEFERRED / other team ownership. Do not build a second C++ backend.
 
-3. PLAYBACK: Initial native transport and mixer implemented.
-   - Play/pause/stop, seek by sample/written/performed measure,
-     source-channel gains, enable/disable, mono output blocks.
-   - Remaining: low-latency device-adapter and safe command delivery.
-
-4. FILTER: Initial source-to-SATB/Piano group manager implemented.
-   - Requires explicit group mapping; cannot separate notes that already
-     share a single source voice/channel.
-   - Remaining: backend-owned mapping import/persistence, actual hymn tests.
-
-5. PYTHON INTEGRATION: CURRENT REFERENCE DELIVERABLE.
-   - Optional pybind11 facade + build instructions and Python example.
-   - Alternative options: CLI/subprocess, C ABI library.
-   - Backend collaborator chooses interoperable approach.
-   - Avoid implementing a competing C++ backend.
-
-6. LOCAL STORAGE/CACHE: PENDING, BACKEND-OWNED.
-   - Store original MusicXML, song metadata, channel mappings, cached renders.
-   - Version cache by source checksum and renderer settings.
-
-7. DESKTOP/AUDIO/REMOTE: PENDING.
-   - Python backend/UI/remote controls; audio adapter matching sample rate.
-   - High-priority audio thread-safety design required before deployment.
-
-8. INTEGRATION GATES: PENDING FULL APPLICATION.
-   - Quick stop-on-failure gates -> 45 established parser/synth regressions ->
-     channel/measure/filter playback tests -> real hymn and remote tests.
-
-AVOID UNNECESSARY EDITS:
-- Do not rewrite existing parser/synth functions for bridge convenience.
-- Keep the C++ DSP pipeline device- and Python-independent.
-- Treat this pybind11 bridge as selectable, not mandatory.
-- Record interface changes and ownership/threading decisions in .txt files.
+SCOPE CONTROL
+Preserve approved J4 C1-C6 and I3/K1 C7-C8 synthesis equations/crossover.
+Preserve cache binary VERSION=1. Do not independently normalize raw channels.
+No finite sanitizer suite proves zero leaks or crash-proof file replacement.
