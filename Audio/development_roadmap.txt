@@ -1,0 +1,50 @@
+CORE DEVELOPMENT ROADMAP -- UPDATED 2026-11-19
+STATUS TERMS: IMPLEMENTED = visible in uploaded source; TESTED = covered by
+specified checks; PROPOSED = recommended but not confirmed; DEFERRED = later.
+
+PASS 1 - NATIVE RELIABILITY
+1. Parser/Synth musical path: IMPLEMENTED; earlier limited regressions passed.
+   Full multi-part hymn/repeat/tie tests are still needed.
+2. Synth sample conversion: IMPLEMENTED finite/range/overflow guards in
+   Synthing_Note; Render_Song validates input and checks successful conversion
+   count. Render_Limits limits notes, channels, final duration and output bytes.
+   Transient memory peaks and extreme input stress remain to verify.
+3. Storage: IMPLEMENTED VERSION=1 checksum, checked file-size arithmetic,
+   validation, strong failed-load output preservation, UTF-8 -> filesystem paths,
+   same-directory temporary saves, flush/close/size check and replace-on-commit.
+   NOT YET VERIFIED: Windows long/Unicode paths, locked/read-only destinations,
+   strict crash/power-loss durability, stress and native Windows diagnostics.
+4. Playback: IMPLEMENTED channel mixing, filter/gain controls, seeking, and
+   approximately 5ms channel gain smoothing. Not intrinsically thread-safe.
+5. Filter: IMPLEMENTED explicit group mapping for SATB/Piano. No automatic
+   voice classification; assignments reset on song replacement.
+6. Empty/rest-only song policy: PROPOSED Render_Song guard to reject zero
+   synthesized notes. In the uploaded archive, Render_Song can still return
+   a no-channel result, which Playback and Storage reject.
+
+PASS 1 ACCEPTANCE GATES
+G1 C++17 compile six native modules (previous isolated/integration smoke pass).
+G2 Round-trip and checksum, exact channels/cues, Unicode file paths.
+G3 Failure atomicity, replacement/locked/read-only and temp cleanup.
+G4 Truncation/corruption/overflow/nonfinite/duplicate-key/invalid-cue cases.
+G5 Parser/synthesis/playback/filter and real-hymn audio regression.
+G6 Resource limit and peak RAM stress on target platform.
+G7 ASan/UBSan/LSan where available; Windows diagnostics as appropriate.
+G8 Windows/Pixi integration only after platform/toolchain is finalized.
+Previously reported isolated/integration tests do NOT sign off G1-G8 as a whole.
+
+PASS 2 / TEAM INTEGRATION
+- Structured parser diagnostics: distinguish clean import, recovered notes,
+  warnings, failure. Do not change musical recovery without coordinated review.
+- Optional pybind11 bridge cache methods, ONLY if that interface is selected.
+  The backend owns IDs, persistent song catalog, renderer-version cache policy.
+- Optional CMake native-only build: current CMakeLists.txt still requires
+  pybind11/Python and does NOT compile storage.cpp into the extension.
+  This build-file change is PROPOSED, NOT in .txt documentation itself.
+- Python/audio callback command synchronization, device driver, UI/remote:
+  DEFERRED / other team ownership. Do not build a second C++ backend.
+
+SCOPE CONTROL
+Preserve approved J4 C1-C6 and I3/K1 C7-C8 synthesis equations/crossover.
+Preserve cache binary VERSION=1. Do not independently normalize raw channels.
+No finite sanitizer suite proves zero leaks or crash-proof file replacement.

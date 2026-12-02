@@ -1,0 +1,142 @@
+MODULE: OPTIONAL PYTHON-C++ BRIDGE (pybind11)
+FILES: python_bridge.cpp, CMakeLists.txt
+MODULE NAME: music_engine
+STATUS: Reference implementation; tested locally with a one-measure MusicXML fixture.
+
+IMPORTANT DESIGN DECISION:
+This bridge is ONE POSSIBLE INTEGRATION OPTION. The Python backend developer
+may instead use a process/CLI boundary (files + JSON), C ABI/ctypes, or build
+another adapter. The C++ Parser/Synth/Playback/Filter do not require Python.
+Do not treat use of this bridge as a finalized team requirement.
+
+
+PYTHON ENVIRONMENT COMPATIBILITY
+
+Environment Manager:
+Pixi
+
+Possible Python Versions:
+3.11 or 3.12; exact Pixi environment is UNCONFIRMED
+
+Integration Method:
+Optional pybind11 native extension
+
+Requirements:
+- C++17-compatible compiler
+- CMake
+- Ninja (recommended)
+- pybind11
+- Python development components
+
+BUILD REQUIREMENTS:
+1. Build using the intended Pixi environment.
+2. Ensure CMake detects Pixi's Python interpreter.
+3. Build separate native extensions for Python
+   3.11 and Python 3.12 when both are supported.
+4. Reconfigure CMake when changing Python versions.
+5. Verify Python import before integration testing.
+
+IMPORTANT:
+The Python bridge is optional.
+
+Parser, Synth, Playback, and Filter remain
+usable independently of Python and Pixi.
+
+A compatible subprocess or C-library interface
+may be substituted if the team selects a
+different integration method.
+
+BUILD:
+- Compatible C++17 compiler and Python headers.
+- pybind11 installed in the target Python environment.
+- CMake: cmake -S . -B build -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+         cmake --build build --config Release
+- Native dependencies: parser.cpp/h, synth.cpp/h, playback.cpp/h,
+  filter.cpp/h, tinyxml2.cpp/h.
+- CURRENT CMakeLists.txt requires Python/pybind11 unconditionally and does
+  not include storage.cpp in its extension target. A native-only option and
+  storage integration are recommended but NOT implemented.
+- Ensure the importable extension matches the backend's Python version,
+  operating system and processor architecture. Keep Python/C++ ABI compatible.
+
+PUBLIC CLASS: music_engine.NativeSession
+
+OPERATIONS:
+- load_musicxml(path: str) -> None
+  Parses MusicXML via Mxml_Reader, resolves repeats via Build_Playback_Order,
+  builds performed score, merges ties, converts to Song, and renders Automatic
+  model. A successful call owns immutable audio and resets filter assignments.
+  Raises on invalid path, parser error, or no playable channels.
+- channels() -> list[ChannelKey]
+  ChannelKey: part_id, staff, voice. Use actual source keys for mappings.
+- measure_cues() -> list[MeasureCue]
+  MeasureCue: performed_index, measure_number, source_index, start_sample.
+- configure_filters(assignments: list[ChannelAssignment]) -> None
+  Each assignment has key (ChannelKey) and groups (list[ChoirGroup]).
+  Must cover each loaded source channel once. All groups default enabled.
+- enable_group(group: ChoirGroup, enabled: bool) -> None
+  Requires configured assignments; channel gains are smoothed by playback.
+- set_channel_gain(key: ChannelKey, gain: float) -> None
+- set_master_gain(gain: float) -> None
+  Gains range 0 to 1.
+- play(), pause(), stop(), seek_sample(position),
+  seek_measure(number, occurrence=0), seek_performed_measure(index), unload().
+- status() -> dict: loaded, state (0 Stopped/1 Playing/2 Paused),
+  position_samples, total_samples, sample_rate, master_gain,
+  filters_configured.
+- read_audio(requested_frames: int) -> (consumed_frames, numpy.ndarray)
+  Returns mono float32 samples and fills silence when paused/stopped.
+  Frame request max 65536. Not suitable for strict real-time audio callbacks.
+
+ERROR HANDLING:
+User/invalid-input errors raise ValueError or RuntimeError in Python.
+load_musicxml prepares an offline rendered song before replacing active song.
+A failed load keeps current playback intact (except rare exceptions during
+commit); no partially rendered result is exposed.
+
+OWNERSHIP:
+NativeSession owns a shared_ptr to immutable Rendered_Song; Playback_Engine
+shares that ownership. Python gets copies of channel keys and cue metadata,
+not unsafe borrowed references to audio buffers. unload() releases song.
+No external Python object needs to maintain C++ pointer lifetimes.
+
+THREADING:
+Session operations are guarded by a mutex. Long offline import/render and
+block processing release the Python GIL. Calls serialize, not hard real-time.
+A native audio device callback should NOT call into Python for each block or
+wait on the same mutex without a designed nonblocking command channel.
+Treat read_audio as a prototype/desktop test interface, not a low-latency
+streaming guarantee.
+
+DATA / FORMATS:
+- Only uncompressed MusicXML score-partwise paths currently supported by parser.
+- Song playback uses fixed BPM from Song.
+- Renderer produces 44,100Hz mono float64 source channels.
+- read_audio produces mono float32 arrays; no device playback built in.
+- Backend must choose an output driver or stream library and match sample rate.
+- Source channels are not automatically classified SATB/Piano.
+- Written measures may repeat; occurrence is zero-based performed occurrence.
+
+KNOWN LIMITATIONS:
+- No song library persistence. Native VERSION=1 rendered-audio cache APIs
+  exist in storage.cpp, but are not exposed in NativeSession.
+- No device adapter, remote command handling or application UI.
+- A source ChannelKey may be assigned to multiple groups; group membership
+  is inclusive, not independent extraction of mixed voices.
+- Playback gain smoothing can leave a brief fade when muting at song start.
+- Playback_Engine does not accept rest-only songs. The uploaded Render_Song
+  may still return success with zero channels; NativeSession rejects these.
+- Render_Limits are implemented in synth, but input file/import complexity
+  and peak transient memory limits need additional validation.
+- Timing/repeat notation supported subset only; no tempo-event map.
+- Use the finalized Parser/Synth source when integrating; the bundled copies
+  here are compile/test reference snapshots and must not overwrite team files.
+
+ALTERNATIVE INTEGRATION OPTIONS:
+A) pybind11 in-process wrapper (this sample): direct method calls, shared native
+   buffers, but binary Python ABI compatibility and threading integration.
+B) C++ CLI worker via subprocess: JSON command file + status + WAV/channel data;
+   simpler process separation, higher transfer/storage overhead.
+C) C ABI shared library + ctypes/cffi: stable ABI but manual lifetime and
+   marshaling complexity.
+Backend owner must select the approach with the rest of the team.

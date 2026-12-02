@@ -1,0 +1,65 @@
+
+MODULE: FILTER MANAGER
+FILES: filter.h / filter.cpp
+STATUS: IMPLEMENTED native filter manager; full integration testing remains
+
+PURPOSE:
+Map MusicXML source channels to user-facing
+Soprano, Alto, Tenor, Bass and Piano groups.
+
+REQUIRED INPUT:
+Rendered_Song from the Synthesizer.
+Explicit source-channel-to-group assignments.
+
+PUBLIC FUNCTIONS:
+Configure(song, assignments)
+Set_Group_Enabled(group, enabled)
+Is_Group_Enabled(group)
+Apply(playback)
+
+OUTPUT:
+Updated channel enable states in Playback_Engine.
+
+SONG LOADING SEQUENCE:
+1. Parse MusicXML.
+2. Render the performed song.
+3. Load Rendered_Song into Playback_Engine.
+4. Determine source-channel SATB/Piano assignments.
+5. Call Filter_Manager::Configure().
+6. Apply the desired filter selections.
+7. Begin playback.
+
+IMPORTANT:
+Reconfigure Filter_Manager whenever the
+active song changes.
+
+Python and the audio-output callback must not
+access or modify Playback_Engine concurrently
+without synchronization.
+
+IMPORTANT:
+- Does not generate audio.
+- Does not determine SATB assignments automatically.
+- Does not modify the source song.
+- Does not restart active notes.
+- Multiple groups can be enabled at once.
+- A source channel may belong to multiple groups.
+- All source channels must have assignments.
+
+PYTHON INTEGRATION:
+An OPTIONAL pybind11 NativeSession bridge is present as reference code,
+but selection and production integration are NOT finalized.
+
+EXPECTED COMMANDS:
+Set filter group enabled/disabled.
+Apply selected filters to active playback.
+
+THREADING:
+Filter changes and Playback calls must be
+serialized until command synchronization exists.
+
+LIMITATIONS:
+No automatic hymn voice classification.
+No per-group volume preset system yet.
+No source-channel splitting.
+No persistent filter assignments yet (backend ownership).

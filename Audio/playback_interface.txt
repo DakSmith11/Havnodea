@@ -1,0 +1,83 @@
+PLAYBACK MODULE INTERFACE — VERSION 0.1 (PROTOTYPE; 2026-11-19 REVIEW)
+FILES: playback.h / playback.cpp
+INTEGRATION STATUS: C++ reference implementation and standalone smoke test complete.
+OPTIONAL ADAPTER PRESENT: python_bridge.cpp reference wraps playback, but its
+integration choice is not final. NOT YET CONNECTED: OS audio device or
+backend-managed persisted SATB assignments.
+
+PURPOSE
+Consume a previously generated Rendered_Song without reparsing or synthesizing.
+Provide backend-controlled play/pause/stop/seek/channel gains; return mono
+floating-point sample blocks for a future desktop audio adapter.
+
+DEPENDENCIES
+C++17, synth.h definitions (Rendered_Song, Channel_Key), STL only.
+No TinyXML2 or parser object needed at runtime. The synth.h include may
+transitively require existing project headers during compilation.
+
+BACKEND-FACING C++ CLASS: Playback_Engine
+bool Load_Song(shared_ptr<const Rendered_Song> song)
+  - Validates sample rate, nonempty channels, equal channel lengths, finite
+    samples, duplicate channel keys, and in-range measure cue start positions.
+  - On failure preserves previously loaded song/state.
+  - On success resets channel selections, playback position, master gain.
+void Unload_Song()
+  - Stops playback and releases engine's shared song reference.
+bool Play(), Pause(), Stop()
+  - Play resumes after pause; after end-of-song it restarts at sample zero.
+  - Stop resets position zero; Pause keeps position.
+bool Seek_To_Sample(size_t sample)
+  - Accepts 0 through totalSamples inclusive; retains playing/paused state.
+bool Seek_To_Measure(int measureNumber, size_t occurrence = 0)
+  - Written measure number; occurrence is ZERO-BASED in performed playback.
+  - For a repeated written measure, occurrence=1 chooses second performance.
+bool Seek_To_Performed_Measure(size_t performedIndex)
+  - Zero-based absolute measure cue index in playback order.
+bool Set_Channel_Enabled(Channel_Key key, bool enabled)
+bool Set_Channel_Gain(Channel_Key key, double gain)
+  - Gain range [0,1], no amplification beyond raw track amplitude.
+bool Set_Master_Gain(double gain)
+  - Range [0,1]; defaults to 0.25 for initial four-voice headroom.
+size_t Render_Audio_Block(float* output, size_t requestedFrames)
+  - Writes exactly requestedFrames mono floating-point frames (zero padding).
+  - Returns number of song frames consumed; when paused/stopped returns zero.
+  - Advances one shared cursor; newly enabled tracks never restart note attacks.
+  - Smooths channel gain changes over approximately 5 milliseconds.
+  - Performs final emergency [-1,1] clipping; this is not a quality limiter.
+Get_State(), Get_Position(), Get_Total_Samples(), Get_Sample_Rate(),
+Get_Master_Gain(), Get_Channels(), Has_Song() expose status.
+
+DATA / LIFETIME
+Rendered_Song is immutable during playback. Backend or Python bridge holds a
+shared_ptr<const Rendered_Song>; Playback_Engine also holds a shared_ptr, so
+memory remains valid until both release it. Avoid passing references to a
+Python-owned temporary or modifying vectors while playback accesses them.
+Channel_Key uses partID + staff + voice and is NOT an SATB label.
+
+THREAD MODEL (IMPORTANT)
+CURRENT IMPLEMENTATION IS SINGLE-THREAD / EXTERNALLY SERIALIZED.
+Do not call Play/Pause/Seek/Set_Channel_* concurrently with Render_Audio_Block.
+Do not call Load_Song or Unload_Song while an audio callback is using the engine.
+For production desktop integration, the Python bridge/audio adapter must add
+a thread-safe command queue or other callback-safe synchronization. Avoid
+allocations, Python callbacks, disk I/O, and blocking mutexes in audio callbacks.
+
+AUDIO OUTPUT
+Samples are mono float in [-1,1] after clamping; sample rate is provided by
+the Rendered_Song and must match the audio adapter or be resampled separately.
+Device/driver setup (e.g. sounddevice/PortAudio on Python side) is NOT here.
+A block of requestedFrames should always be submitted to the device; use the
+returned consumed count for playback progress, not output buffer length.
+
+LIMITS / NEXT IMPROVEMENTS
+- Initial state assumes every raw channel enabled, gain 1.
+- Master gain 0.25 is a starting point, not adaptive loudness management.
+- Master gain changes are immediate; if needed, add gain ramping at integration.
+- No SATB/Piano labels: filter module/backend maps UI groups to Channel_Keys.
+- Channel gain envelopes do not persist across unloading another song.
+- Per-sample mixing cost is O(number of channels) with no output allocation.
+- Load_Song scans all audio samples for finite validation; this occurs offline.
+- Model uses in-memory double streams, potentially large for long songs.
+- Measure duplicate disambiguation is explicit via occurrence or performedIndex.
+- No attempt to automatically interpret complex MusicXML repeat semantics.
+- Filename and library cache management belong to Python backend.

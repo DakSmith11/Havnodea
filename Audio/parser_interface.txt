@@ -1,0 +1,46 @@
+MODULE: MUSICXML PARSER -- 2026-11-19
+FILES: parser.h / parser.cpp
+STATUS: IMPLEMENTED supported subset; real-hymn regression and structured
+        diagnostic reporting still pending.
+
+PURPOSE
+Import score-partwise MusicXML into XML_Score with written measure identity,
+parts, staves, voices, beats, tie flags, and basic repeat/ending notation.
+Turn written measures into performed order while preserving sourceIndex.
+
+PUBLIC ENTRY / FUNCTIONS (see parser.h for full declarations)
+- bool Mxml_Reader(string xmlFile, XML_Score& score)
+- vector<size_t> Build_Playback_Order(const XML_Score& score)
+- bool Build_Performed_Score(const XML_Score&, const vector<size_t>&,
+                             XML_Score& performedScore)
+- void Merge_Ties(XML_Score& score)
+- Helpers: StepToSemitone, Get_Midi_Pitch, Get_Note_Voice,
+  Get_Note_Beats, Process_Note, Process_Backup, Process_Forward,
+  Read_Tie_Flags, Read_Repeat_Flags, Find_Measure, Add_*.
+
+KEY STRUCTS
+XML_Note: startBeat, durationBeats, MIDI pitch, voice, partID, staff,
+          tieStart and tieStop.
+XML_Measure: written measureNumber, sourceIndex, startBeat, lengthBeats,
+             repeat flags/ending number, notes.
+XML_Score: tempo and measures.
+
+RECOMMENDED CALL FLOW
+Mxml_Reader -> Build_Playback_Order -> Build_Performed_Score ->
+Merge_Ties(performed) -> XML_Score_to_Song -> Render_Song.
+Callers must check boolean results; do not assume every MusicXML structure
+is supported. MusicXML paths currently pass through TinyXML2 LoadFile's
+narrow-string interface; Unicode Windows imports require separate testing.
+
+CURRENT LIMITATIONS / PROPOSED PASS 2
+- Tempo model is a single BPM, not full per-measure/per-note tempo map.
+- Complex D.C./D.S./coda, nested repeats, unusual pickups and grace/cue
+  structures may not be interpreted fully.
+- Malformed notes may be omitted/recovered with console warnings; backend
+  cannot yet reliably distinguish clean import vs recovered content.
+- Add structured diagnostics (success, warnings/recovery, failure) without
+  replacing current musical recovery and without changing signed-off sounds.
+- No automatic SATB inference; user/backend provides source channel mapping.
+
+OWNERSHIP: C++ parser interprets score; Python/backend owns file/library
+policy, user-visible import feedback and mapping decisions.

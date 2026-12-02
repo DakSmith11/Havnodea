@@ -1,0 +1,56 @@
+MODULE: SYNTHESIS AND RENDERING -- 2026-11-19
+FILES: synth.h / synth.cpp
+STATUS: Core renderer IMPLEMENTED; Pass 1 safety changes present in source;
+        full target-platform regression/resource sign-off outstanding.
+
+PURPOSE
+Convert performed XML_Score to Song, then to sample-timed notes and a
+Rendered_Song of synchronized, unnormalized source channels and measure cues.
+Sample rate: DEFAULT_SAMPLE_RATE = 44100 Hz.
+
+KEY TYPES
+Note (startBeat, durationBeats, MIDI pitch, partID, staff, voice)
+Measure (measureNumber, sourceIndex, startBeat, lengthBeats, notes)
+Song (BPM and measures)
+Synthed_Note (seconds, sample start/duration, frequency, source identity)
+Channel_Key (partID, staff, voice)
+Rendered_Channel (key, vector<double> raw samples)
+Measure_Cue (performedIndex, written number, sourceIndex, startSample)
+Rendered_Song (BPM, sampleRate, totalSamples, channels, measures)
+Render_Limits (maxNotes=200000, maxChannels=32,
+ maxTotalSamples=44100*60*30, maxAudioBytes=512MiB)
+
+PUBLIC OPERATIONS
+XML_Score_to_Song, Synthing_Note, Build_Synthed_Notes,
+Get_Profile_Blend, Get_Piano_Region, Get_Piano_Profile_Baseline,
+Get_Piano_Profile_C1toC6, Get_C7toC8_Reference_Partials,
+Create_SIN_Wave, Create_C7toC8_Wave, Blend_Waves, Normalize_Audio,
+Mix_Note_Waves and:
+  bool Render_Song(const Song&, Rendered_Song&,
+    Piano_Model model = Piano_Model::Automatic,
+    const Render_Limits& limits = {});
+
+SOUND MODELS -- APPROVED; DO NOT RECALIBRATE
+- J4 C1-C6 piano profile, unchanged harmonic/strike/decay behavior.
+- I3 C7-C8 reference partials with K1 slow decay (C7 0.480s, C8 0.340s).
+- Automatic: J4 through C6, crossfade C#6-B6, upper partial profile C7-C8.
+- Raw channel samples are NOT individually normalized. Mix gain and emergency
+  clipping belong to Playback_Engine. Blend_Waves remains a legacy path.
+
+PASS 1 SAFETY
+- Synthing_Note checks BPM/note validity, finite long-double sample counts,
+  rounded size bounds, and overflow before committing output.
+- Render_Song validates notes and conversions; checks that synthesis note
+  count matches original note count; guards final channel allocation and size.
+- Excess channel discovery is rejected before adding another channel.
+- Render_Song constructs temporary output so failure does not partially
+  replace the caller's Rendered_Song.
+
+OPEN ITEMS
+- Uploaded Render_Song has no explicit synthNotes.empty() rejection: an
+  empty or rest-only score can produce no channels, while Storage/Playback
+  reject it. Proposed policy: reject zero playable notes in Render_Song.
+- Render_Limits concerns final buffers, not worst-case temporary wave memory.
+- Confirm compatibility of renderer version with backend-managed cache IDs.
+- Run representative hymn/repeats/ties/SATB regression, stress, sanitizer
+  and target Windows tests before full sign-off.

@@ -1,0 +1,97 @@
+MODULE: NATIVE RENDERED-SONG CACHE (REFERENCE IMPLEMENTATION)
+STATUS: PROTOTYPE. NOT APPROVED FOR PRODUCTION UNTIL CROSS-PLATFORM TESTS.
+
+ROLE:
+Optional C++ serializer for Rendered_Song. Python backend owns filenames,
+metadata index, source MusicXML, cache invalidation, and file lifecycle.
+
+PUBLIC CALLS:
+Save_Rendered_Song(const Rendered_Song&, const std::string& path,
+                   const Storage_Limits& = {}) -> Storage_Result
+Load_Rendered_Song(const std::string& path, Rendered_Song& output,
+                   const Storage_Limits& = {}) -> Storage_Result
+
+SAFETY MEASURES:
+- No new/delete/malloc/free, no owning raw pointers. Writer explicitly
+  flushes and closes to verify completion; RAII still handles cleanup.
+- Vectors/strings own data; streams close on scope exit (RAII).
+- Numeric and dimensional checks before allocating audio channel buffers.
+- Configurable maximum file bytes, channels, measures, identifier length.
+- Versioned little-endian binary representation with FNV-1a checksum.
+- Corrupted or truncated inputs are rejected; successful full loads move to output.
+- On failed load, caller's existing output remains unchanged.
+- Successful save validates the entire input before opening output path.
+- Same-directory reserved temporary file + commit replacement; unsuccessful
+  write/commit preserves existing destination in the tested scenarios.
+  Windows atomic/durable replacement guarantees are NOT established.
+- Writer flushes/closes, and wrapper checks actual serialized file size.
+- Cache file is NOT portable to platforms with non-IEEE-754 64-bit double.
+
+WINDOWS FILE PATH REQUIREMENTS
+
+The public Storage API accepts std::string paths.
+
+These paths must contain valid UTF-8.
+
+Internally, paths are converted using
+std::filesystem::u8path().
+
+Reader and Writer accept std::filesystem::path
+for native filesystem compatibility.
+
+The Python backend must supply UTF-8 paths.
+
+C++ Standard:
+C++17
+
+
+CACHE COMPATIBILITY POLICY
+
+Current Binary Format: Version 1
+
+The cache format version describes the layout
+and interpretation of serialized cache data.
+
+The renderer version describes the piano
+synthesis algorithm used to create audio.
+
+The Python backend must include both the
+cache format version and renderer version in
+its cache identification/invalidation policy.
+
+A cache created with an incompatible renderer
+must not be reused for production playback.
+
+Current limitation:
+Renderer version is not stored inside the V1
+cache header. Direct compatibility verification
+from the cache file is therefore unavailable.
+
+Any future addition of renderer metadata to
+the binary header requires a format-version bump.
+
+Ownership:
+Python backend - cache selection and invalidation.
+C++ Storage - binary validation and file operations.
+
+NOT YET PROVIDED:
+- Cross-process locking and proven crash/power-loss durable replacement.
+  Temporary-file saving is IMPLEMENTED; failure handling requires Windows
+  locked/read-only/long-path testing. Windows GetTempFileNameW uses MAX_PATH
+  buffer in the current source; long paths may not work.
+- Authentication (checksum detects accidental corruption, NOT malicious edits).
+- Automatic renderer version/hash invalidation inside the V1 binary cache
+  (backend must implement version-aware cache keys/policy externally).
+- Persistent parsed MusicXML/performed-score cache and SATB assignments.
+- Production benchmarks and Windows + Pixi validation.
+- Proof of leak freedom. Sanitizer results only cover exercised paths.
+
+THREADING:
+Call from a serialized worker; never write files in the audio callback.
+Do not mutate a Rendered_Song while it is being serialized.
+
+TESTING GATES:
+1. Compile with -Wall -Wextra -Wpedantic.
+2. AddressSanitizer + LeakSanitizer + UndefinedBehaviorSanitizer.
+3. Repeat save/load, corrupt/truncated file, allocation limits, failure atomicity.
+4. Windows build + Python integration and long-song resource tests.
