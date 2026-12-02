@@ -46,6 +46,18 @@ This will create python, verify with:
 pixi run --environment shared python --version
 ```
 
+The shared environment also installs HOMR from the upstream GitHub project.
+It is resolved during `pixi install` and therefore available to every team machine
+through the shared environment without a separate local clone:
+
+```bash
+pixi run --environment shared homr <image-or-pdf>
+```
+
+Apple Silicon requires macOS 14 or newer. On macOS, Windows, or Linux, keep
+`pixi.lock` committed so Pixi installs the same pinned HOMR revision and
+dependencies for the whole team.
+
 ---
 
 ### 3. Set Up VSCode Interpreter (Python only)
