@@ -12,6 +12,7 @@ python = ">=3.12,<3.13"
 [feature.shared.pypi-dependencies]
 bleak = ">=3.0.2, <4"
 homr = { git = "https://github.com/liebharc/homr.git", rev = "22d0570165f9e70873010e07cd629a1d204f8dbd", extras = ["cpu"] }
+
 # all python packages go here as you add them
 
 # --- Audio: C/C++ synthesis ---
@@ -29,5 +30,8 @@ cxx-compiler = "*"
 shared = ["shared"]     # Visual, UI, and Backend all use this
 audio = ["audio"]       # Assuming in C based on DSP 
 control = ["control"]   # ArduinoC
+
+[activation.env]
+MUSIC_READER_DATA = "MusicData"
 
 [tasks]

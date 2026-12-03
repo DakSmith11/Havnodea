@@ -181,6 +181,9 @@ class MusicPlayerUI(tk.Tk):
         elif name == "state_changed":
             self.state.update(data)
             self.refresh()
+        elif name == "work_failed":
+            self.sheet_label.config(
+                text=f"Could not read this piece:\n\n{data.get('message', 'unknown error')}")
         elif name == "library":
             self._show_results(data.get("pieces", []))
         elif name == "backend_lost":

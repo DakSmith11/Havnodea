@@ -55,6 +55,10 @@ async def submit(name, data=None):
         await broadcast("next", {})
         return
 
+    if name == "work_failed":                # a worker (hOMR, Parser) reports an error
+        await broadcast("work_failed", data)
+        return
+
     if name == "get_library":                # not a state change, just a lookup
         await broadcast("library", {"pieces": library.search(data.get("query", ""))})
         return

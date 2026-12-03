@@ -11,6 +11,9 @@ __pycache__/
 dist/
 build/
 
+# Outputs
+MusicData/
+
 # PyInstaller output
 dist/
 *.spec
