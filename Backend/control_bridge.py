@@ -1,68 +1,85 @@
+"""Reads the HM-10 Bluetooth remote and turns its text lines into requests.
 
+The remote can only SEND, so every message is treated as a TOGGLE:
+  VOICE:S:ON / VOICE:S:OFF -> flip soprano   (same for A, T, B)
+  PLAY / PAUSE             -> flip play/pause
+  MEASURE:122              -> go to measure 122
+  NEXT                     -> forwarded as a "next" event
+"""
 import asyncio
-from bleak import BleakScanner, BleakClient
 
-# HM-10 Bluetooth UART characteristic
+import server
+from state import PARTS
+
+DEVICE_NAME = "DSD TECH"
 HM10_CHARACTERISTIC = "0000ffe1-0000-1000-8000-00805f9b34fb"
 
-# Stores incomplete messages between Bluetooth notifications
-message_buffer = bytearray()
+
+def parse_line(line):
+    """Return (request_name, data) or None if the line should be ignored."""
+    line = line.strip()
+    if line in ("PLAY", "PAUSE"):
+        return "toggle_playing", {}
+    if line == "NEXT":
+        return "next", {}
+    if line.startswith("VOICE:"):
+        pieces = line.split(":")
+        if len(pieces) >= 2 and pieces[1] in PARTS:
+            return "toggle_filter", {"part": pieces[1]}
+    if line.startswith("MEASURE:"):          # note: "MEASURE INPUT: 12" does NOT match
+        try:
+            return "go_to_measure", {"measure": int(line.split(":", 1)[1])}
+        except ValueError:
+            pass
+    return None
 
 
-def receive_data(sender, data):
-    message_buffer.extend(data)
+async def run():
+    from bleak import BleakScanner, BleakClient   # imported here so --no-ble works without it
 
-    # Each Teensy command ends with a newline
-    while b"\n" in message_buffer:
-        newline_index = message_buffer.index(b"\n")
+    loop = asyncio.get_running_loop()
+    tasks = set()
 
-        message = bytes(message_buffer[:newline_index])
-        del message_buffer[:newline_index + 1]
+    def spawn(coro):
+        task = loop.create_task(coro)
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
 
-        command = message.decode("utf-8", errors="replace").strip()
+    while True:
+        spawn(server.submit("set_bluetooth", {"status": "scanning"}))
+        print(f"[control] searching for {DEVICE_NAME}...")
+        device = await BleakScanner.find_device_by_name(DEVICE_NAME, timeout=15.0)
+        if device is None:
+            print("[control] remote not found, retrying")
+            await asyncio.sleep(2)
+            continue
 
-        if command:
-            print(f"BLUETOOTH RECEIVED: {command}")
+        buffer = bytearray()
+        lost = asyncio.Event()
 
+        def on_data(_sender, data):
+            buffer.extend(data)
+            while b"\n" in buffer:                      # messages can arrive in pieces
+                i = buffer.index(b"\n")
+                text = bytes(buffer[:i]).decode("utf-8", errors="replace")
+                del buffer[:i + 1]
+                parsed = parse_line(text)
+                print(f"[control] {text.strip()!r} -> {parsed}")
+                if parsed:
+                    spawn(server.submit(*parsed))
 
-async def main():
-    print("Searching for DSD TECH...")
+        try:
+            async with BleakClient(
+                device,
+                disconnected_callback=lambda _c: loop.call_soon_threadsafe(lost.set),
+                winrt={"use_cached_services": False},
+            ) as client:
+                await client.start_notify(HM10_CHARACTERISTIC, on_data)
+                await server.submit("set_bluetooth", {"status": "connected"})
+                print("[control] connected")
+                await lost.wait()
+        except Exception as error:
+            print(f"[control] bluetooth error: {error}")
 
-    device = await BleakScanner.find_device_by_name(
-        "DSD TECH",
-        timeout=15.0
-    )
-
-    if device is None:
-        print("HM-10 not found.")
-        return
-
-    print("HM-10 found! Connecting...")
-
-    try:
-        async with BleakClient(
-            device,
-            winrt={"use_cached_services": False}
-        ) as client:
-            print("Bluetooth connected!")
-
-            await client.start_notify(
-                HM10_CHARACTERISTIC,
-                receive_data
-            )
-
-            print("Listening for Teensy commands...")
-            print("Press your physical buttons.")
-            print("Press Ctrl+C to stop.")
-
-            await asyncio.Event().wait()
-
-    except Exception as error:
-        print("Bluetooth error:", error)
-
-
-if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        print("\nBluetooth receiver stopped.")
+        await server.submit("set_bluetooth", {"status": "disconnected"})
+        await asyncio.sleep(2)
