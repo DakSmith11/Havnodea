@@ -5,12 +5,13 @@
     def on_event(msg):                 # msg is a dict, e.g. {"type":"event","name":"state_changed","data":{...}}
         print(msg)
 
-    client = BackendClient(on_event)
+    client = BackendClient(on_event)   # raises ConnectionRefusedError if the Backend isn't running
     client.request("toggle_playing")
     client.request("go_to_measure", {"measure": 122})
 
-NOTE for Tkinter: on_event runs on a background thread. Never touch widgets in it.
-Use  root.after(0, lambda: update_screen(msg))  instead.
+on_event runs on a background thread. If you use Tkinter, put events in a queue and
+read the queue from the Tk thread (see UI/uimain.py).
+If the connection drops, on_event gets one last event named "backend_lost".
 """
 import json
 import socket
@@ -33,8 +34,12 @@ class BackendClient:
             self._sock.sendall(line.encode("utf-8"))
 
     def _listen(self):
-        for line in self._sock.makefile("r", encoding="utf-8"):
-            try:
-                self._on_event(json.loads(line))
-            except json.JSONDecodeError:
-                print(f"[client] bad JSON: {line!r}")
+        try:
+            for line in self._sock.makefile("r", encoding="utf-8"):
+                try:
+                    self._on_event(json.loads(line))
+                except json.JSONDecodeError:
+                    print(f"[client] bad JSON: {line!r}")
+        except OSError:
+            pass
+        self._on_event({"type": "event", "name": "backend_lost", "data": {}})

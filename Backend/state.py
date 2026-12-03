@@ -4,16 +4,21 @@ Only the Backend process changes this. Every other module sends a REQUEST
 (by name) and receives the resulting change as an EVENT.
 """
 import copy
+from pathlib import Path
+
+import library
 
 PARTS = ("S", "A", "T", "B", "P")
 
 state = {
-    # Linked info for the selected piece
+    # Linked info for the selected piece (mirrors one row of the library database)
     "piece_id": None,
+    "display_name": None,
     "input_path": None,        # image/PDF the user picked
-    "omr_output_path": None,   # where homr wrote its output
-    "parse_path": None,        # where the parser wrote its structure
-    "synth_path": None,        # where the synthesizer wrote its audio
+    "piece_dir": None,         # folder where ALL outputs for this piece go
+    "omr_output_path": None,   # written by hOMR
+    "parse_path": None,        # written by the Parser
+    "synth_path": None,        # written by the Synthesizer
 
     # Done bits
     "omr_done": False,
@@ -30,6 +35,10 @@ state = {
     "bluetooth": "disconnected",   # disconnected / scanning / connected
 }
 
+_PIECE_KEYS = ("piece_id", "display_name", "input_path", "piece_dir", "omr_output_path",
+               "parse_path", "synth_path", "omr_done", "parsing_done", "synth_done",
+               "current_measure", "selected_measure")
+
 
 def snapshot():
     """A full copy of the state, sent to every module when it connects."""
@@ -44,6 +53,19 @@ def _to_measure(value):
     return n if n >= 0 else None
 
 
+def _load_piece(record):
+    """Make a library record the current piece. Returns the changed fields."""
+    state.update(
+        piece_id=record["piece_id"], display_name=record["display_name"],
+        input_path=record["input_path"], piece_dir=record["piece_dir"],
+        omr_output_path=record["omr_output_path"], parse_path=record["parse_path"],
+        synth_path=record["synth_path"], omr_done=record["omr_done"],
+        parsing_done=record["parsing_done"], synth_done=record["synth_done"],
+        current_measure=0, selected_measure=0,
+    )
+    return {k: state[k] for k in _PIECE_KEYS}
+
+
 def apply(name, data=None):
     """Apply one request. Returns a dict of ONLY the fields that changed."""
     data = data or {}
@@ -56,8 +78,7 @@ def apply(name, data=None):
             changes["filters"] = dict(state["filters"])
 
     elif name == "set_filters":
-        # partial updates allowed, e.g. {"S": false}
-        for part, value in data.items():
+        for part, value in data.items():          # partial updates allowed
             if part in PARTS:
                 state["filters"][part] = bool(value)
         changes["filters"] = dict(state["filters"])
@@ -71,7 +92,6 @@ def apply(name, data=None):
         changes["is_playing"] = state["is_playing"]
 
     elif name == "go_to_measure":
-        # User asked to jump: remember it AND move the playhead there.
         m = _to_measure(data.get("measure"))
         if m is not None:
             state["selected_measure"] = m
@@ -80,34 +100,46 @@ def apply(name, data=None):
             changes["current_measure"] = m
 
     elif name == "set_current_measure":
-        # Audio reports progress while playing
         m = _to_measure(data.get("measure"))
         if m is not None:
             state["current_measure"] = m
             changes["current_measure"] = m
 
     elif name == "set_piece":
-        state.update(
-            piece_id=data.get("piece_id"),
-            input_path=data.get("input_path"),
-            omr_output_path=None, parse_path=None, synth_path=None,
-            omr_done=False, parsing_done=False, synth_done=False,
-            current_measure=0, selected_measure=0,
-        )
-        for key in ("piece_id", "input_path", "omr_output_path", "parse_path",
-                    "synth_path", "omr_done", "parsing_done", "synth_done",
-                    "current_measure", "selected_measure"):
-            changes[key] = state[key]
+        # UI picked a file. Same contents as a file we already know -> reuse its saved work.
+        path = data.get("input_path")
+        if path and Path(path).is_file():
+            piece_id = library.file_hash(path)
+            record = library.get_piece(piece_id)
+            if record is None:
+                record = library.add_piece(piece_id, Path(path).stem, path)
+            else:
+                library.update_piece(piece_id, input_path=str(path))
+                record["input_path"] = str(path)
+            changes = _load_piece(record)
+        else:
+            print(f"[state] set_piece: file not found: {path}")
+
+    elif name == "open_piece":
+        # UI picked an entry from the library list
+        record = library.get_piece(data.get("piece_id"))
+        if record:
+            changes = _load_piece(record)
 
     elif name in ("omr_done", "parsing_done", "synth_done"):
         path_key = {"omr_done": "omr_output_path",
                     "parsing_done": "parse_path",
                     "synth_done": "synth_path"}[name]
-        state[name] = True
-        changes[name] = True
+        pid = data.get("piece_id") or state["piece_id"]     # always save to the database...
+        fields = {name: True}
         if data.get("path"):
-            state[path_key] = data["path"]
-            changes[path_key] = data["path"]
+            fields[path_key] = data["path"]
+        if pid:
+            library.update_piece(pid, **fields)
+        if pid == state["piece_id"]:                        # ...but only touch live state if it's current
+            for key, value in fields.items():
+                state[key] = value
+                changes[key] = value
 
     elif name == "set_bluetooth":
         state["bluetooth"] = data.get("status", "disconnected")
