@@ -1,16 +1,19 @@
 """The piece library: one SQLite file that remembers every sheet music file
-the app has seen, where its outputs live, and how far processing got.
+the app has seen, where its homr output lives, and whether OMR finished.
 
 The database file is created automatically the first time anything is saved:
-    <your home folder>/MusicReader/library.db
-Each piece also gets its own output folder:
-    <your home folder>/MusicReader/pieces/<piece_id>/
+    <MUSIC_READER_DATA or your home folder/MusicReader>/library.db
+Each piece also gets its own folder for outputs:
+    .../pieces/<piece_id>/
 """
 import hashlib
+import logging
 import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+
+log = logging.getLogger("library")
 
 DATA_DIR = Path(os.environ.get("MUSIC_READER_DATA", Path.home() / "MusicReader"))
 DB_PATH = DATA_DIR / "library.db"
@@ -19,19 +22,15 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS pieces (
     piece_id        TEXT PRIMARY KEY,           -- hash of the file's contents
     display_name    TEXT NOT NULL,
-    input_path      TEXT NOT NULL,              -- image/PDF the user picked
-    omr_output_path TEXT,                       -- written by hOMR
-    parse_path      TEXT,                       -- written by the Parser
-    synth_path      TEXT,                       -- written by the Synthesizer
+    input_path      TEXT NOT NULL,              -- image the user picked
+    omr_output_path TEXT,                       -- MusicXML written by homr
     omr_done        INTEGER NOT NULL DEFAULT 0,
-    parsing_done    INTEGER NOT NULL DEFAULT 0,
-    synth_done      INTEGER NOT NULL DEFAULT 0,
     added           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
+# Older databases may still have parse/synth columns. They are harmless and ignored.
 
-_EDITABLE = ("display_name", "input_path", "omr_output_path", "parse_path",
-             "synth_path", "omr_done", "parsing_done", "synth_done")
+_EDITABLE = ("display_name", "input_path", "omr_output_path", "omr_done")
 
 
 @contextmanager
@@ -48,9 +47,8 @@ def _db():
 
 
 def _to_dict(row):
-    d = dict(row)
-    for key in ("omr_done", "parsing_done", "synth_done"):
-        d[key] = bool(d[key])
+    d = {k: row[k] for k in ("piece_id", "display_name", "input_path", "omr_output_path", "omr_done")}
+    d["omr_done"] = bool(d["omr_done"])
     d["piece_dir"] = str(piece_dir(d["piece_id"]))
     return d
 
@@ -80,6 +78,7 @@ def add_piece(piece_id, display_name, input_path):
     with _db() as conn:
         conn.execute("INSERT INTO pieces (piece_id, display_name, input_path) VALUES (?, ?, ?)",
                      (piece_id, display_name, str(input_path)))
+    log.info("added piece %s (%s)", piece_id, display_name)
     return get_piece(piece_id)
 
 
@@ -91,6 +90,7 @@ def update_piece(piece_id, **fields):
     sets = ", ".join(f"{k} = ?" for k in fields)
     with _db() as conn:
         conn.execute(f"UPDATE pieces SET {sets} WHERE piece_id = ?", (*fields.values(), piece_id))
+    log.info("saved piece %s: %s", piece_id, fields)
 
 
 def search(text=""):

@@ -4,26 +4,23 @@ Only the Backend process changes this. Every other module sends a REQUEST
 (by name) and receives the resulting change as an EVENT.
 """
 import copy
+import logging
 from pathlib import Path
 
 import library
 
+log = logging.getLogger("state")
+
 PARTS = ("S", "A", "T", "B", "P")
 
 state = {
-    # Linked info for the selected piece (mirrors one row of the library database)
+    # Piece info (mirrors one row of the library database)
     "piece_id": None,
     "display_name": None,
-    "input_path": None,        # image/PDF the user picked
+    "input_path": None,        # image the user picked
     "piece_dir": None,         # folder where ALL outputs for this piece go
-    "omr_output_path": None,   # written by hOMR
-    "parse_path": None,        # written by the Parser
-    "synth_path": None,        # written by the Synthesizer
-
-    # Done bits
+    "omr_output_path": None,   # MusicXML written by homr (Audio loads this directly)
     "omr_done": False,
-    "parsing_done": False,
-    "synth_done": False,
 
     # Live controls
     "filters": {p: True for p in PARTS},
@@ -36,8 +33,7 @@ state = {
 }
 
 _PIECE_KEYS = ("piece_id", "display_name", "input_path", "piece_dir", "omr_output_path",
-               "parse_path", "synth_path", "omr_done", "parsing_done", "synth_done",
-               "current_measure", "selected_measure")
+               "omr_done", "current_measure", "selected_measure")
 
 
 def snapshot():
@@ -58,16 +54,15 @@ def _load_piece(record):
     state.update(
         piece_id=record["piece_id"], display_name=record["display_name"],
         input_path=record["input_path"], piece_dir=record["piece_dir"],
-        omr_output_path=record["omr_output_path"], parse_path=record["parse_path"],
-        synth_path=record["synth_path"], omr_done=record["omr_done"],
-        parsing_done=record["parsing_done"], synth_done=record["synth_done"],
+        omr_output_path=record["omr_output_path"], omr_done=record["omr_done"],
         current_measure=0, selected_measure=0,
     )
     return {k: state[k] for k in _PIECE_KEYS}
 
 
 def apply(name, data=None):
-    """Apply one request. Returns a dict of ONLY the fields that changed."""
+    """Apply one request. Returns a dict of ONLY the fields that changed.
+    Bad input is logged as a warning and changes nothing."""
     data = data or {}
     changes = {}
 
@@ -76,8 +71,13 @@ def apply(name, data=None):
         if part in PARTS:
             state["filters"][part] = not state["filters"][part]
             changes["filters"] = dict(state["filters"])
+        else:
+            log.warning("toggle_filter rejected: unknown part %r (use one of %s)", part, PARTS)
 
     elif name == "set_filters":
+        unknown = [p for p in data if p not in PARTS]
+        if unknown:
+            log.warning("set_filters: ignoring unknown parts %s", unknown)
         for part, value in data.items():          # partial updates allowed
             if part in PARTS:
                 state["filters"][part] = bool(value)
@@ -93,7 +93,9 @@ def apply(name, data=None):
 
     elif name == "go_to_measure":
         m = _to_measure(data.get("measure"))
-        if m is not None:
+        if m is None:
+            log.warning("go_to_measure rejected: %r is not a measure number", data.get("measure"))
+        else:
             state["selected_measure"] = m
             state["current_measure"] = m
             changes["selected_measure"] = m
@@ -101,7 +103,9 @@ def apply(name, data=None):
 
     elif name == "set_current_measure":
         m = _to_measure(data.get("measure"))
-        if m is not None:
+        if m is None:
+            log.warning("set_current_measure rejected: %r", data.get("measure"))
+        else:
             state["current_measure"] = m
             changes["current_measure"] = m
 
@@ -114,38 +118,42 @@ def apply(name, data=None):
             if record is None:
                 record = library.add_piece(piece_id, Path(path).stem, path)
             else:
+                log.info("piece %s is already in the library (omr_done=%s)", piece_id, record["omr_done"])
                 library.update_piece(piece_id, input_path=str(path))
                 record["input_path"] = str(path)
             changes = _load_piece(record)
         else:
-            print(f"[state] set_piece: file not found: {path}")
+            log.warning("set_piece rejected: file not found: %r", path)
 
     elif name == "open_piece":
         # UI picked an entry from the library list
         record = library.get_piece(data.get("piece_id"))
         if record:
             changes = _load_piece(record)
+        else:
+            log.warning("open_piece rejected: unknown piece_id %r", data.get("piece_id"))
 
-    elif name in ("omr_done", "parsing_done", "synth_done"):
-        path_key = {"omr_done": "omr_output_path",
-                    "parsing_done": "parse_path",
-                    "synth_done": "synth_path"}[name]
-        pid = data.get("piece_id") or state["piece_id"]     # always save to the database...
-        fields = {name: True}
-        if data.get("path"):
-            fields[path_key] = data["path"]
-        if pid:
-            library.update_piece(pid, **fields)
-        if pid == state["piece_id"]:                        # ...but only touch live state if it's current
-            for key, value in fields.items():
-                state[key] = value
-                changes[key] = value
+    elif name == "omr_done":
+        pid = data.get("piece_id") or state["piece_id"]
+        if not pid:
+            log.warning("omr_done ignored: no piece_id given and no piece is selected")
+        else:
+            fields = {"omr_done": True}
+            if data.get("path"):
+                fields["omr_output_path"] = data["path"]
+            library.update_piece(pid, **fields)            # always saved to the database...
+            if pid == state["piece_id"]:                   # ...live state only if it is the current piece
+                for key, value in fields.items():
+                    state[key] = value
+                    changes[key] = value
+            else:
+                log.info("omr_done saved for %s (not the current piece, live state untouched)", pid)
 
     elif name == "set_bluetooth":
         state["bluetooth"] = data.get("status", "disconnected")
         changes["bluetooth"] = state["bluetooth"]
 
     else:
-        print(f"[state] unknown request: {name}")
+        log.warning("unknown request %r", name)
 
     return changes

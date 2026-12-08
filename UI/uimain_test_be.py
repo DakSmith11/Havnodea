@@ -150,7 +150,7 @@ class MusicPlayerUI(tk.Tk):
     # --------------------------------------------------------------- backend link
     def _connect(self):
         try:
-            self.client = BackendClient(self.events.put)   # the snapshot arrives automatically
+            self.client = BackendClient(self.events.put, module="ui")   # the snapshot arrives automatically
         except OSError:
             self.client = None
             self.state = {}
@@ -217,9 +217,7 @@ class MusicPlayerUI(tk.Tk):
         if not name:
             self.sheet_label.config(text="No piece selected\n\nPress + to add sheet music")
         else:
-            status = ("Ready" if s.get("parsing_done")
-                      else "Analyzing..." if s.get("omr_done")
-                      else "Reading sheet music...")
+            status = "Ready" if s.get("omr_done") else "Reading sheet music..."
             self.sheet_label.config(text=f"{name}\n\n{status}")
 
     # ------------------------------------------------------------------ actions
@@ -265,7 +263,7 @@ class MusicPlayerUI(tk.Tk):
             self.results.pack_forget()
             return
         for p in pieces:
-            ready = "ready" if p["omr_done"] and p["parsing_done"] else "not processed yet"
+            ready = "ready" if p["omr_done"] else "not processed yet"
             self.results.insert("end", f"{p['display_name']}    ({ready})")
         self.results.config(height=min(len(pieces), 5))
         self.results.pack(fill="x", padx=40, after=self.top_bar)
