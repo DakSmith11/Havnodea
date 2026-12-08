@@ -5,6 +5,7 @@ Only the Backend process changes this. Every other module sends a REQUEST
 """
 import copy
 import logging
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import library
@@ -12,6 +13,15 @@ import library
 log = logging.getLogger("state")
 
 PARTS = ("S", "A", "T", "B", "P")
+
+
+class Rejected(Exception):
+    """A request that is valid but not allowed right now. The message is shown to the user."""
+
+
+# Nothing here may happen until the current piece has finished reading (OMR)
+_NEEDS_PIECE = {"toggle_filter", "set_filters", "toggle_playing", "set_playing",
+                "go_to_measure", "next_measure", "set_current_measure"}
 
 state = {
     # Piece info (mirrors one row of the library database)
@@ -21,10 +31,12 @@ state = {
     "piece_dir": None,         # folder where ALL outputs for this piece go
     "omr_output_path": None,   # MusicXML written by homr (Audio loads this directly)
     "omr_done": False,
+    "measure_count": 0,        # how many measures the piece has (0 = not known yet)
 
     # Live controls
     "filters": {p: True for p in PARTS},
     "is_playing": False,
+    "volume": 80,              # 0-100, set from Settings (Audio applies it)
     "current_measure": 0,      # advances as the piece plays (Audio writes this)
     "selected_measure": 0,     # last measure the user asked to go to ("go-back" target)
 
@@ -33,7 +45,7 @@ state = {
 }
 
 _PIECE_KEYS = ("piece_id", "display_name", "input_path", "piece_dir", "omr_output_path",
-               "omr_done", "current_measure", "selected_measure")
+               "omr_done", "measure_count", "current_measure", "selected_measure")
 
 
 def snapshot():
@@ -49,13 +61,25 @@ def _to_measure(value):
     return n if n >= 0 else None
 
 
+def count_measures(path):
+    """Number of measures in a MusicXML file (taken from its first part). 0 if it can't be read."""
+    try:
+        root = ET.parse(path).getroot()
+        part = next(el for el in root.iter() if el.tag.split("}")[-1] == "part")
+        return sum(1 for el in part if el.tag.split("}")[-1] == "measure")
+    except (OSError, ET.ParseError, StopIteration) as error:
+        log.warning("could not count measures in %r: %s", path, error)
+        return 0
+
+
 def _load_piece(record):
     """Make a library record the current piece. Returns the changed fields."""
     state.update(
         piece_id=record["piece_id"], display_name=record["display_name"],
         input_path=record["input_path"], piece_dir=record["piece_dir"],
         omr_output_path=record["omr_output_path"], omr_done=record["omr_done"],
-        current_measure=0, selected_measure=0,
+        measure_count=count_measures(record["omr_output_path"]) if record["omr_done"] else 0,
+        current_measure=0, selected_measure=0, is_playing=False,
     )
     return {k: state[k] for k in _PIECE_KEYS}
 
@@ -65,6 +89,9 @@ def apply(name, data=None):
     Bad input is logged as a warning and changes nothing."""
     data = data or {}
     changes = {}
+
+    if name in _NEEDS_PIECE and not state["omr_done"]:
+        raise Rejected("Add sheet music and wait for it to finish reading first.")
 
     if name == "toggle_filter":
         part = data.get("part")
@@ -93,13 +120,25 @@ def apply(name, data=None):
 
     elif name == "go_to_measure":
         m = _to_measure(data.get("measure"))
-        if m is None:
-            log.warning("go_to_measure rejected: %r is not a measure number", data.get("measure"))
+        count = state["measure_count"]
+        if m is None or m < 1:
+            raise Rejected(f"{data.get('measure')!r} is not a measure number.")
+        elif count and m > count:
+            raise Rejected(f"Measure {m} does not exist. This piece has measures 1 to {count}.")
         else:
             state["selected_measure"] = m
             state["current_measure"] = m
             changes["selected_measure"] = m
             changes["current_measure"] = m
+
+    elif name == "next_measure":                 # skip button (UI or remote): one measure forward
+        m = state["current_measure"] + 1
+        if state["measure_count"] and m > state["measure_count"]:
+            raise Rejected(f"Already at the last measure ({state['measure_count']}).")
+        state["selected_measure"] = m
+        state["current_measure"] = m
+        changes["selected_measure"] = m
+        changes["current_measure"] = m
 
     elif name == "set_current_measure":
         m = _to_measure(data.get("measure"))
@@ -141,13 +180,22 @@ def apply(name, data=None):
             fields = {"omr_done": True}
             if data.get("path"):
                 fields["omr_output_path"] = data["path"]
-            library.update_piece(pid, **fields)            # always saved to the database...
+                fields["measure_count"] = count_measures(data["path"])
+            library.update_piece(pid, **{k: v for k, v in fields.items() if k != "measure_count"})   # always saved...
             if pid == state["piece_id"]:                   # ...live state only if it is the current piece
                 for key, value in fields.items():
                     state[key] = value
                     changes[key] = value
             else:
                 log.info("omr_done saved for %s (not the current piece, live state untouched)", pid)
+
+    elif name == "set_volume":
+        try:
+            volume = max(0, min(100, int(data.get("volume"))))
+        except (TypeError, ValueError):
+            raise Rejected("Volume must be a number from 0 to 100.")
+        state["volume"] = volume
+        changes["volume"] = volume
 
     elif name == "set_bluetooth":
         state["bluetooth"] = data.get("status", "disconnected")

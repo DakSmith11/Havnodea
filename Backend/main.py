@@ -2,6 +2,7 @@
 
 Options:
   --no-ble    run without the Bluetooth remote (handy for UI/Audio development)
+  --no-web    do not start the HTML UI's local link (only for Tkinter testing)
   --verbose   also show raw events and high-frequency requests (measure updates)
   --quiet     only show warnings and errors
 
@@ -37,15 +38,25 @@ def setup_logging():
     logging.basicConfig(level=level, handlers=handlers, force=True)
 
 
-async def main():
+async def main(ble=None, web=None):
+    """Run the Backend. The desktop app (UI/app.py) calls this in a background thread."""
+    ble = ("--no-ble" not in sys.argv) if ble is None else ble
+    web = ("--no-web" not in sys.argv) if web is None else web
     log = logging.getLogger("main")
     srv = await server.start()
-    if "--no-ble" in sys.argv:
+    if web:
+        import web_gateway
+        await web_gateway.start()
+    if ble:
+        try:
+            import control_bridge
+            await control_bridge.run()
+        except Exception:                        # the remote is optional: never take the app down
+            log.exception("the Bluetooth remote stopped working; the app keeps running without it")
+            await asyncio.Event().wait()
+    else:
         log.info("running without Bluetooth")
         await asyncio.Event().wait()
-    else:
-        import control_bridge
-        await control_bridge.run()
     srv.close()
 
 

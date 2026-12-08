@@ -19,6 +19,7 @@ log = logging.getLogger("server")
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("BACKEND_PORT", 8765))
 
+retry_remote = asyncio.Event()   # set by the Settings "Reconnect remote" button
 clients = {}        # StreamWriter -> label such as "ui#1"
 _module_counts = {}
 _anonymous = 0
@@ -86,8 +87,18 @@ async def submit(name, data=None, source="backend"):
         await broadcast("library", {"pieces": pieces})
         return
 
+    if name == "reconnect_remote":           # not a state change: wakes up control_bridge
+        log.info("          asking the remote to reconnect")
+        retry_remote.set()
+        return
+
     before = state.snapshot()
-    changes = state.apply(name, data)
+    try:
+        changes = state.apply(name, data)
+    except state.Rejected as why:            # allowed in general, but not right now
+        log.warning("          REJECTED: %s", why)
+        await broadcast("request_rejected", {"name": name, "reason": str(why)})
+        return
     if not changes:
         log.log(level, "          (no state change)")
         return

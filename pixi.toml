@@ -11,13 +11,24 @@ python = ">=3.12,<3.13"
 
 [feature.shared.pypi-dependencies]
 bleak = ">=3.0.2, <4"
+pywebview = ">=5"   # native window for the HTML UI (uses the system web view, no browser)
 homr = { git = "https://github.com/liebharc/homr.git", rev = "22d0570165f9e70873010e07cd629a1d204f8dbd", extras = ["cpu"] }
 
 # all python packages go here as you add them
 
 # --- Audio: C/C++ synthesis ---
+# The C++ engine is built as a Python extension (music_engine) that the Backend imports,
+# so the build tools live in the SAME environment as the Backend (see [environments]).
 [feature.audio.dependencies]
 cxx-compiler = "*"
+cmake = ">=3.18"
+ninja = "*"
+pybind11 = "*"
+
+# Build once, and again whenever Audio/*.cpp changes:  pixi run build-audio
+# Output lands in Backend/ so "import music_engine" just works from Backend code.
+[feature.audio.tasks.build-audio]
+cmd = "python tools/build_audio.py"   # a script, so folder names with spaces ("School Prog") are safe
 
 # --- Control: Teensy remote (Arduino-style C) ---
 # Teensy code is managed by Arduino IDE or PlatformIO outside of Pixi
@@ -27,11 +38,17 @@ cxx-compiler = "*"
 
 # --- Define the environments ---
 [environments]
-shared = ["shared"]     # Visual, UI, and Backend all use this
-audio = ["audio"]       # Assuming in C based on DSP 
+shared = ["shared", "audio"]   # Visual, UI, Backend, and the Audio build tools all use this
+# (no separate audio env: music_engine must be built with the same Python the Backend runs)
 control = ["control"]   # ArduinoC
 
 [activation.env]
 MUSIC_READER_DATA = "MusicData"
 
-[tasks]
+# Tasks live in the "shared" feature so they run in the environment that has Python, bleak,
+# pywebview and homr (plain [tasks] would run in the empty "default" environment).
+[feature.shared.tasks]
+app = "python UI/app.py"                 # the real app: one window, starts everything
+backend = "python Backend/main.py"       # Backend only (for testing with the Tkinter window)
+omr-worker = "python Visual/omr_worker.py"
+ui = "python UI/uimain_test_be.py"       # old Tkinter test window (Backend must be running)

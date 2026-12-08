@@ -43,3 +43,5 @@ build/
 *.lib
 *.dll
 *.so
+# Built C++ engine (rebuild with: pixi run build-audio)
+Backend/music_engine*
