@@ -19,6 +19,7 @@ log = logging.getLogger("server")
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("BACKEND_PORT", 8765))
 
+listeners = []   # async functions called after every state_changed (the Bluetooth bridge uses this)
 retry_remote = asyncio.Event()   # set by the Settings "Reconnect remote" button
 clients = {}        # StreamWriter -> label such as "ui#1"
 _module_counts = {}
@@ -41,6 +42,12 @@ async def broadcast(name, data):
             await writer.drain()
         except (ConnectionError, OSError):
             clients.pop(writer, None)
+    if name in ("state_changed", "snapshot"):
+        for listener in list(listeners):
+            try:
+                await listener(name, data)
+            except Exception:
+                log.exception("a state listener failed")
 
 
 def _describe(before, changes):
