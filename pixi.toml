@@ -11,6 +11,7 @@ python = ">=3.12,<3.13"
 
 [feature.shared.pypi-dependencies]
 bleak = ">=3.0.2, <4"
+sounddevice = ">=0.5"   # plays the sound on the system default output device
 pywebview = ">=5"   # native window for the HTML UI (uses the system web view, no browser)
 homr = { git = "https://github.com/liebharc/homr.git", rev = "22d0570165f9e70873010e07cd629a1d204f8dbd", extras = ["cpu"] }
 
@@ -51,4 +52,5 @@ MUSIC_READER_DATA = "MusicData"
 app = "python UI/app.py"                 # the real app: one window, starts everything
 backend = "python Backend/main.py"       # Backend only (for testing with the Tkinter window)
 omr-worker = "python Visual/omr_worker.py"
+prepare-homr = "homr --init"            # run ONCE with internet: downloads homr's models so the app works offline afterwards
 ui = "python UI/uimain_test_be.py"       # old Tkinter test window (Backend must be running)

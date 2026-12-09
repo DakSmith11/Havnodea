@@ -12,7 +12,7 @@ import library
 
 log = logging.getLogger("state")
 
-PARTS = ("S", "A", "T", "B", "P")
+PARTS = ("S", "A", "T", "B")
 
 
 class Rejected(Exception):
@@ -36,6 +36,7 @@ state = {
     # Live controls
     "filters": {p: True for p in PARTS},
     "is_playing": False,
+    "audio": "off",            # "off" (no engine) | "loading" | "ready" | "failed"  (set by audio_service)
     "volume": 80,              # 0-100, set from Settings (Audio applies it)
     "current_measure": 0,      # advances as the piece plays (Audio writes this)
     "selected_measure": 0,     # last measure the user asked to go to ("go-back" target)
@@ -79,7 +80,7 @@ def _load_piece(record):
         input_path=record["input_path"], piece_dir=record["piece_dir"],
         omr_output_path=record["omr_output_path"], omr_done=record["omr_done"],
         measure_count=count_measures(record["omr_output_path"]) if record["omr_done"] else 0,
-        current_measure=0, selected_measure=0, is_playing=False,
+        current_measure=0, selected_measure=0, is_playing=False, audio="off",
     )
     return {k: state[k] for k in _PIECE_KEYS}
 
@@ -196,6 +197,12 @@ def apply(name, data=None):
             raise Rejected("Volume must be a number from 0 to 100.")
         state["volume"] = volume
         changes["volume"] = volume
+
+    elif name == "set_audio":                  # only audio_service sends this
+        status = data.get("status")
+        if status in ("off", "loading", "ready", "failed"):
+            state["audio"] = status
+            changes["audio"] = status
 
     elif name == "set_bluetooth":
         state["bluetooth"] = data.get("status", "disconnected")

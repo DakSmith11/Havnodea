@@ -1,7 +1,7 @@
 # Havnodea
 
 An offline desktop app for choral music. You give it a picture of sheet music, it reads the score,
-and it plays the parts back. You choose which parts you hear (Soprano, Alto, Tenor, Bass, Piano),
+and it plays the vocal parts back. You choose which parts you hear (Soprano, Alto, Tenor, Bass),
 either on screen or with a small Bluetooth remote.
 
 Everything runs on the computer. After the first install, it should not need Wi-Fi.
@@ -14,7 +14,8 @@ Everything runs on the computer. After the first install, it should not need Wi-
 | Backend (state, library, logging) | Working. Prints every request and every state change. |
 | Reading sheet music (homr) | Working for PNG and JPG images. PDFs are not read yet (see Known gaps). |
 | Bluetooth remote | Working on the Backend side. Optional: the app runs fine without it. |
-| Audio engine (C++) | Builds and loads, but is **not connected to the Backend yet**, so the app makes no sound for now. Play/pause currently only changes the app's state. |
+| Audio (C++ engine + `Backend/audio_service.py`) | Working. Plays through the computer's default sound output. Play, pause, jump to a measure, the S/A/T/B buttons and volume all act on the real sound. |
+| Splitting voices (`Backend/voices.py`) | Working on the sample. Splits each vocal staff into its two voices by pitch (see below). |
 
 ## Quick start (for teammates)
 
@@ -32,7 +33,6 @@ From the root of the repo:
 
 ```bash
 pixi install
-pixi install -e shared
 pixi run -e shared build-audio     # builds the C++ audio engine (do this once, and again if Audio/*.cpp changes)
 pixi run -e shared app             # opens the app window
 ```
@@ -44,12 +44,25 @@ Useful options (add them after `app`):
 
 ```bash
 pixi run -e shared app --no-ble      # do not look for the Bluetooth remote at all
+pixi run -e shared app --no-audio    # do not load the audio engine (no sound)
 pixi run -e shared app --verbose     # show even the very frequent messages in the terminal
 pixi run -e shared app --quiet       # only warnings and errors
 ```
 
-The first time homr reads a picture it may download its models, so do the first run with internet.
-We have not yet confirmed that it works fully offline afterwards.
+**Offline use of homr.** homr downloads its models the first time it runs. To get that out of the way
+once, with internet on, run:
+
+```bash
+pixi run -e shared prepare-homr
+```
+
+The models are saved inside the Pixi environment, so after that (and after `pixi install`) reading
+pictures should work with Wi-Fi off. Do this on every machine that will be used offline, and again if
+the homr version in `pixi.toml` changes. We have not yet tested a fully offline run end to end.
+
+**Sound.** The app plays on whatever your computer's default sound output is (change it in the
+Windows or macOS sound settings). If no sound device or sound library is found, the app keeps running
+silently and the terminal says why.
 
 ## How it fits together
 
@@ -60,8 +73,8 @@ We have not yet confirmed that it works fully offline afterwards.
                             |
                   Backend/server.py  <-- the Backend: the ONE owner of the app state
                    |        |      |
-   Visual/omr_worker.py  Backend/control_bridge.py   Audio (music_engine, not connected yet)
-   (runs homr on the image)  (Bluetooth remote)
+   Visual/omr_worker.py  Backend/control_bridge.py   Backend/audio_service.py -> music_engine (C++)
+   (runs homr on the image)  (Bluetooth remote)      (splits voices, plays the sound)
 ```
 
 The rule that keeps this simple: **only the Backend changes the state.** The window, the remote and
@@ -77,7 +90,7 @@ for a measure that does not exist) come back as a red message in the window.
 
 | Folder / file | What is in it |
 |---|---|
-| `Backend/` | The Backend (Python). `server.py` (requests and events), `state.py` (what is true right now), `library.py` (saved pieces, SQLite), `web_gateway.py` (link to the window), `control_bridge.py` (Bluetooth remote), `backend_client.py` (helper other programs use to talk to the Backend), `main.py` (starts the Backend). `ble_*.py` are the early Bluetooth experiments. |
+| `Backend/` | The Backend (Python). `server.py` (requests and events), `state.py` (what is true right now), `library.py` (saved pieces, SQLite), `web_gateway.py` (link to the window), `control_bridge.py` (Bluetooth remote), `audio_service.py` (drives the audio engine and the sound output), `voices.py` (splits the score into S/A/T/B and writes the report), `backend_client.py` (helper other programs use to talk to the Backend), `main.py` (starts the Backend). `ble_*.py` are the early Bluetooth experiments. |
 | `Visual/` | `omr_worker.py`: waits for a "read this picture" request, runs homr, and reports back. |
 | `UI/` | `app.py` starts the whole app. `1020/1020.html` and `1020/ui_link.js` are the real interface. `uimain_test_be.py` is an older Tkinter test window. Other files in here (`uimain.py`, `uimain09`, `0930.html`, ...) are earlier design drafts. |
 | `Audio/` | The C++ audio engine (parser, synthesizer, playback, filters) and its interface notes (`*_interface.txt`). Built into a Python module called `music_engine`. Start with `Audio/README.txt` and `backend_integration.txt`. |
@@ -104,6 +117,42 @@ MusicData/
 If the library structure changes between versions and the app complains, delete `MusicData/library.db`
 (you will just re-add your pieces).
 
+## How the parts are split (S, A, T, B)
+
+homr does not say who sings what, and its voice labels are not reliable. So the app assumes a normal
+hymn layout: the **top staff holds Soprano and Alto, the second staff holds Tenor and Bass**. Any staves
+after those two (for example a piano accompaniment) are ignored. `Backend/voices.py` then splits each
+staff by reading it left to right:
+
+| What the staff shows | What the app does |
+|---|---|
+| Two or more notes start together | The highest is the upper voice (S or T), the rest are the lower voice (A or B). |
+| Two notes with the same pitch | A unison. The note plays in both voices. |
+| One note starts while the other voice is still holding a note | The new note belongs to the free voice. |
+| A short stretch of single notes (fewer than 4 in a row) | A unison. Plays in both voices. This is how a final chord looks. |
+| A long stretch of single notes (4 or more in a row) | A solo. The whole stretch goes to the voice whose previous note is closest to the first note. |
+| A solo that is about equally close to both voices | Plays in both voices, so no note is ever lost. |
+| A tied note | Keeps the voice of the note it continues. |
+
+The rule that guides every choice is: **an extra note in a part is better than a missing one.**
+
+Every time a piece is loaded, the app lists its guesses in the terminal and in `voices_report.txt`
+next to the piece, for example:
+
+```
+S/A staff: 63 notes, 9 play in both voices
+   solo for A: measures 3 to 6 (19 single notes in a row)
+   short single-note stretch, treated as a unison: measures 10 to 11
+```
+
+Check that list against the printed score before a demo. The two numbers `SOLO_MIN_NOTES` (4) and
+`CLOSE_ENOUGH` (3 semitones) at the top of `voices.py` are the knobs to change if a piece guesses wrong.
+
+With all four buttons on, the result sounds identical to the unsplit score (we checked this on the homr
+sample). The split file is saved next to the piece as `voices.musicxml`. This was tuned on one piece, so
+test more hymns. Scores with one voice per staff (four vocal staves) are not supported yet, and a score
+with fewer than two staves is refused with a message.
+
 ## Debugging
 
 The terminal shows every request and every state change, with who sent it:
@@ -115,7 +164,7 @@ The terminal shows every request and every state change, with who sent it:
 10:21:09.001 server             REJECTED: Add sheet music and wait for it to finish reading first.
 ```
 
-Sources you will see: `ui#1` (the window), `remote` (Bluetooth), `backend` (the Backend itself), and `client#1` (the OMR worker).
+Sources you will see: `ui#1` (the window), `remote` (Bluetooth), `audio` (the audio service), `backend` (the Backend itself), and `client#1` (the OMR worker).
 The same lines are saved to `MusicData/backend.log`.
 If the remote sends something the Backend does not understand, the line shows `-> None`.
 
@@ -128,8 +177,7 @@ If the remote sends something the Backend does not understand, the line shows `-
 
 | Remote sends | What happens |
 |---|---|
-| `VOICE:S:ON` (also A, T, B, P) | Flips that part on or off. Only `ON` counts; `OFF` is ignored. |
-| `PIANO` | Same as `VOICE:P:ON`. |
+| `VOICE:S:ON` (also A, T, B) | Flips that part on or off. Only `ON` counts; `OFF` is ignored. |
 | `PLAY` or `PAUSE` | Flips play/pause. |
 | `NEXT` | Skips forward one measure. |
 | `MEASURE:12` | Jumps to measure 12. |
@@ -138,7 +186,10 @@ If the remote sends something the Backend does not understand, the line shows `-
 - When the remote connects or reconnects, it never changes the state by itself. Anything it sends in
   the first 1.5 seconds is ignored.
 - The Backend also writes the current state to the remote as one line, for example
-  `STATE:S=1,A=1,T=0,B=1,P=1,PLAY=0`. The current firmware ignores it. A future remote with LEDs can use it.
+  `STATE:S=1,A=1,T=0,B=1,PLAY=0`. The current firmware ignores it. A future remote with LEDs can use it.
+- Remote pins (Teensy 4.1): voice buttons S, A, T, B on pins 2, 3, 4, 5; play/pause 6; next 18;
+  number pad digits 1 to 5 on pins 7 to 11 and digits 6, 7, 8, 9, 0 on pins 13, 14, 15, 16, 17;
+  Submit on pin 12. There are no LEDs. (Pin 13 is also the Teensy's built-in LED, so that LED may glow dimly.)
 - Firmware: open the repo in PlatformIO and upload `teensy.cpp` (`platformio.ini` has the board and the
   serial monitor port, which you may need to change from `COM3`).
 
@@ -176,6 +227,7 @@ After adding anything, commit both `pixi.toml` and `pixi.lock`. Everyone else th
 
 | Problem | Fix |
 |---|---|
+| No sound | Check the terminal for `sound output:` or `no sound output`. Make sure the engine was built (`build-audio`) and your default output device works. |
 | `No module named 'webview'` (or other missing modules) | Run tasks with `-e shared`, then `pixi install`. |
 | Build fails at the linking step | Check the folder path first. The build script handles spaces, so also confirm Visual Studio Build Tools are installed. Delete the `build/` folder and try again. |
 | "Remote: Bluetooth is off" | Turn Bluetooth on in Windows, then Settings > Reconnect remote. Or run with `--no-ble`. |
@@ -184,12 +236,16 @@ After adding anything, commit both `pixi.toml` and `pixi.lock`. Everyone else th
 
 ## Known gaps
 
-- The audio engine is not connected to the Backend, so there is no sound yet.
-- Mapping homr's voices to Soprano, Alto, Tenor, Bass and Piano is still being decided.
+- Only the vocal staves are used. Piano is not played or shown.
+- Voices are worked out from the notes (see the table above), tuned on one sample piece. A solo that is
+  really a unison written as a single note head can silence a voice. Check `voices_report.txt`.
+- homr is assumed to miss no notes. If it does, the affected part will sound wrong.
 - PDFs: the file picker allows them and the window can preview them, but the reading step only accepts
   PNG and JPG. One PDF page needs converting to an image first, and multi-page PDFs are not handled.
-- Offline use of homr (its model download on first run) is not confirmed.
+- homr still needs internet once (`prepare-homr`). A fully offline run is not confirmed.
 - The library cannot delete pieces from inside the app.
+- Filter buttons change the sound as soon as they are pressed (there is about a 5 ms fade).
+- Not yet tested on a real sound device and the real remote together.
 
 ## Team workflow
 

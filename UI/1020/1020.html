@@ -37,7 +37,6 @@
         .satb-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 5px; align-items: center; }
         .satb-btn { background-color: #f7cabe; border: none; border-radius: 8px; height: 44px; font-size: 18px; font-weight: bold; color: #333; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 #d19a8d; transition: all 0.1s ease; }
         .satb-btn:active, .satb-btn.active { background-color: #e5a899; transform: translateY(2px); box-shadow: 0 1px 0 #d19a8d; }
-        .satb-btn.center-btn { grid-column: span 2; width: 50%; margin: 0 auto; }
         /* Submit Button */
         .submit-btn { margin-top: 10px; width: 100%; padding: 16px; background-color: #38b6ff; border: none; border-radius: 16px; color: #0d3b66; font-size: 22px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 0 #288bc7; transition: all 0.1s ease; }
         .submit-btn:active { transform: translateY(4px); box-shadow: 0 0 0 #288bc7; }
@@ -113,9 +112,8 @@
                 </div>
                 <div class="satb-grid">
                     <button class="satb-btn active" data-part="S" onclick="send('toggle_filter', {part: 'S'})">S</button>
-                    <button class="satb-btn active" data-part="T" onclick="send('toggle_filter', {part: 'T'})">T</button>
-                    <button class="satb-btn center-btn active" data-part="P" onclick="send('toggle_filter', {part: 'P'})">P</button>
                     <button class="satb-btn active" data-part="A" onclick="send('toggle_filter', {part: 'A'})">A</button>
+                    <button class="satb-btn active" data-part="T" onclick="send('toggle_filter', {part: 'T'})">T</button>
                     <button class="satb-btn active" data-part="B" onclick="send('toggle_filter', {part: 'B'})">B</button>
                 </div>
                 <button class="submit-btn" onclick="submitMeasure()">Go to measure</button>

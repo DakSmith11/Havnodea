@@ -9,7 +9,7 @@ let failure = null;             // {piece_id, message} when the OMR worker repor
 let pdfDoc = null, pageNum = 1, pageCount = 1;
 
 const $ = (id) => document.getElementById(id);
-const PARTS = ["S", "A", "T", "B", "P"];
+const PARTS = ["S", "A", "T", "B"];
 
 // ----------------------------------------------------------------- talking to the Backend
 async function send(name, data = {}) {
@@ -70,6 +70,8 @@ function render() {
   let status = "No piece selected";
   if (state.display_name) {
     status = failure && failure.piece_id === state.piece_id ? state.display_name + ": could not be read"
+           : state.omr_done && state.audio === "loading" ? state.display_name + ": preparing the music..."
+           : state.omr_done && state.audio === "failed" ? state.display_name + ": could not be prepared for playback"
            : state.omr_done ? state.display_name + ": ready"
            : state.display_name + ": reading sheet music...";
   }

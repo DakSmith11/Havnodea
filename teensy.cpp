@@ -13,19 +13,19 @@ const int NEXT_BUTTON_PIN = 18;
 
 // Array index represents the number being entered
 const int MEASURE_BUTTON_PINS[10] = {
-    16, // Number 0
+    17, // Number 0
     7,  // Number 1
     8,  // Number 2
     9,  // Number 3
     10, // Number 4
     11, // Number 5
-    12, // Number 6
-    13, // Number 7
-    14, // Number 8
-    15  // Number 9
+    13, // Number 6
+    14, // Number 7
+    15, // Number 8
+    16  // Number 9
 };
 
-const int SUBMIT_BUTTON_PIN = 17;
+const int SUBMIT_BUTTON_PIN = 12;
 
 // Previous button states
 int lastMeasureReadings[10];

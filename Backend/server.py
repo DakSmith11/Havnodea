@@ -19,6 +19,7 @@ log = logging.getLogger("server")
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("BACKEND_PORT", 8765))
 
+request_listeners = []   # async functions called as fn(name, data, changes) after every accepted request (audio_service)
 listeners = []   # async functions called after every state_changed (the Bluetooth bridge uses this)
 retry_remote = asyncio.Event()   # set by the Settings "Reconnect remote" button
 clients = {}        # StreamWriter -> label such as "ui#1"
@@ -106,6 +107,11 @@ async def submit(name, data=None, source="backend"):
         log.warning("          REJECTED: %s", why)
         await broadcast("request_rejected", {"name": name, "reason": str(why)})
         return
+    for listener in list(request_listeners):          # runs even when nothing changed (e.g. same measure again)
+        try:
+            await listener(name, data or {}, changes)
+        except Exception:
+            log.exception("a request listener failed")
     if not changes:
         log.log(level, "          (no state change)")
         return

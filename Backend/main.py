@@ -2,6 +2,7 @@
 
 Options:
   --no-ble    run without the Bluetooth remote (handy for UI/Audio development)
+  --no-audio  do not load the audio engine (no sound; the counter and buttons still follow the state)
   --no-web    do not start the HTML UI's local link (only for Tkinter testing)
   --verbose   also show raw events and high-frequency requests (measure updates)
   --quiet     only show warnings and errors
@@ -44,6 +45,12 @@ async def main(ble=None, web=None):
     web = ("--no-web" not in sys.argv) if web is None else web
     log = logging.getLogger("main")
     srv = await server.start()
+    if "--no-audio" not in sys.argv:
+        try:
+            import audio_service
+            audio_service.start()
+        except Exception:                        # never let audio problems stop the app from opening
+            log.exception("audio could not start; running without sound")
     if web:
         import web_gateway
         await web_gateway.start()

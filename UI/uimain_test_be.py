@@ -114,8 +114,6 @@ class MusicPlayerUI(tk.Tk):
 
         sa = tk.Frame(part_section, bg="#ffffff"); sa.pack(side="left", padx=5)
         part_button(sa, "S", 2, (0, 5)); part_button(sa, "A", 2)
-        p = tk.Frame(part_section, bg="#ffffff"); p.pack(side="left", padx=5)
-        part_button(p, "P", 4)
         tb = tk.Frame(part_section, bg="#ffffff"); tb.pack(side="left", padx=5)
         part_button(tb, "T", 2, (0, 5)); part_button(tb, "B", 2)
 

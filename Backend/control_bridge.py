@@ -1,10 +1,9 @@
 """Reads the HM-10 Bluetooth remote and turns its text lines into requests.
 
 The remote can only SEND, so every message is treated as a TOGGLE:
-  VOICE:S:ON               -> flip soprano   (same for A, T, B, P). The voice buttons send ON when
+  VOICE:S:ON               -> flip soprano   (same for A, T, B). The voice buttons send ON when
                               pressed and OFF when released, so only ON counts; OFF is ignored
                               (otherwise one press would flip twice and change nothing).
-  PIANO                    -> flip piano (same as VOICE:P:ON)
   PLAY / PAUSE             -> flip play/pause
   MEASURE:122              -> go to measure 122
   NEXT                     -> skip forward one measure ("next_measure")
@@ -37,8 +36,6 @@ def parse_line(line):
         return "toggle_playing", {}
     if line == "NEXT":
         return "next_measure", {}
-    if line == "PIANO":
-        return "toggle_filter", {"part": "P"}
     if line.startswith("VOICE:"):
         pieces = line.split(":")
         if len(pieces) >= 3 and pieces[1] in PARTS and pieces[2].strip().upper() == "ON":
@@ -52,7 +49,7 @@ def parse_line(line):
 
 
 def state_line():
-    """The whole state the remote might show, as one short line, e.g. 'STATE:S=1,A=1,T=0,B=1,P=1,PLAY=0'."""
+    """The whole state the remote might show, as one short line, e.g. 'STATE:S=1,A=1,T=0,B=1,PLAY=0'."""
     import state
     s = state.state
     flags = ",".join(f"{p}={int(bool(s['filters'][p]))}" for p in PARTS)
