@@ -53,4 +53,5 @@ app = "python UI/app.py"                 # the real app: one window, starts ever
 backend = "python Backend/main.py"       # Backend only (for testing with the Tkinter window)
 omr-worker = "python Visual/omr_worker.py"
 prepare-homr = "homr --init"            # run ONCE with internet: downloads homr's models so the app works offline afterwards
+ble-check = "python tools/ble_check.py"  # tests the remote on its own (close the app first); see the notes at the top of that file
 ui = "python UI/uimain_test_be.py"       # old Tkinter test window (Backend must be running)

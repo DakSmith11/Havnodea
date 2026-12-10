@@ -24,6 +24,7 @@ from state import PARTS
 log = logging.getLogger("control")
 
 STARTUP_GRACE = 1.5      # seconds after connecting during which button messages are ignored
+SILENCE_HINT = 20        # seconds connected without a single byte before we print a troubleshooting hint
 SEND_STATE_TO_REMOTE = True
 DEVICE_NAME = "DSD TECH"
 HM10_CHARACTERISTIC = "0000ffe1-0000-1000-8000-00805f9b34fb"
@@ -77,6 +78,25 @@ def make_sender(client):
     return send
 
 
+def _find_channel(client):
+    """The HM-10's data characteristic (ffe1). If it is missing or can't notify, say so and pick one that can."""
+    try:
+        services = client.services
+        wanted = services.get_characteristic(HM10_CHARACTERISTIC)
+        if wanted is not None and ("notify" in wanted.properties or "indicate" in wanted.properties):
+            return HM10_CHARACTERISTIC
+        for service in services:
+            for char in service.characteristics:
+                if "notify" in char.properties or "indicate" in char.properties:
+                    if char.uuid != "00002a05-0000-1000-8000-00805f9b34fb":     # skip "Service Changed"
+                        log.warning("characteristic %s cannot notify; listening on %s instead",
+                                    HM10_CHARACTERISTIC, char.uuid)
+                        return char.uuid
+    except Exception as error:
+        log.warning("could not inspect the remote's services (%s)", error)
+    return HM10_CHARACTERISTIC
+
+
 async def _wait_or_retry(event, timeout=None):
     """Wait for `event` (or the timeout), but wake up at once if Settings asked to reconnect."""
     waiters = [asyncio.ensure_future(event.wait()), asyncio.ensure_future(server.retry_remote.wait())]
@@ -121,20 +141,44 @@ async def run():
         buffer = bytearray()
         lost = asyncio.Event()
         connected_at = loop.time()
+        heard = {"chunks": 0, "bytes": 0}
+
+        def handle_text(text):
+            parsed = parse_line(text)
+            if parsed and loop.time() - connected_at < STARTUP_GRACE:
+                log.info("ignoring %r: remote just connected (start-up messages)", text.strip())
+                return
+            print(f"[control] {ascii(text.strip())} -> {parsed}")
+            if parsed:
+                asyncio.run_coroutine_threadsafe(server.submit(*parsed), loop)
 
         def on_data(_sender, data):
-            buffer.extend(data)
-            while b"\n" in buffer:                      # messages can arrive in pieces
-                i = buffer.index(b"\n")
-                text = bytes(buffer[:i]).decode("utf-8", errors="replace")
-                del buffer[:i + 1]
-                parsed = parse_line(text)
-                if parsed and loop.time() - connected_at < STARTUP_GRACE:
-                    log.info("ignoring %r: remote just connected (start-up messages)", text.strip())
-                    continue
-                print(f"[control] {text.strip()!r} -> {parsed}")
-                if parsed:
-                    spawn(server.submit(*parsed))
+            # Bleak may call this from another thread and swallows any error raised in here, so keep
+            # everything inside try/except and always show what arrived BEFORE interpreting it.
+            try:
+                heard["chunks"] += 1
+                heard["bytes"] += len(data)
+                shown = ascii(bytes(data[:80])) + (" ..." if len(data) > 80 else "")
+                print(f"[control] received {len(data)} bytes: {shown}")
+                buffer.extend(data)
+                if len(buffer) > 4096:                  # no newline ever arrives (wrong baud rate?): don't grow forever
+                    log.warning("remote sent 4096 bytes without a line break; dropping them "
+                                "(check the HM-10 / Teensy baud rate, both 9600)")
+                    buffer.clear()
+                while b"\n" in buffer:                  # messages can arrive in pieces
+                    i = buffer.index(b"\n")
+                    text = bytes(buffer[:i]).decode("utf-8", errors="replace")
+                    del buffer[:i + 1]
+                    handle_text(text)
+            except Exception:
+                log.exception("could not handle data from the remote")
+
+        async def silence_watch():
+            await asyncio.sleep(SILENCE_HINT)
+            if heard["chunks"] == 0:
+                print(f"[control] connected for {SILENCE_HINT}s but NOTHING has arrived from the remote. "
+                      "The app is listening correctly; check the remote side (Teensy -> HM-10 wiring, "
+                      "baud rate, firmware). Run  pixi run -e shared ble-check  to test the link on its own.")
 
         try:
             async with BleakClient(
@@ -142,9 +186,11 @@ async def run():
                 disconnected_callback=lambda _c: loop.call_soon_threadsafe(lost.set),
                 winrt={"use_cached_services": False},
             ) as client:
-                await client.start_notify(HM10_CHARACTERISTIC, on_data)
+                channel = _find_channel(client)
+                await client.start_notify(channel, on_data)
                 await server.submit("set_bluetooth", {"status": "connected"})
-                print("[control] connected")
+                print(f"[control] connected (listening on {channel})")
+                watcher = loop.create_task(silence_watch())
                 sender = make_sender(client) if SEND_STATE_TO_REMOTE else None
                 if sender:
                     server.listeners.append(sender)
@@ -152,10 +198,13 @@ async def run():
                 try:
                     await _wait_or_retry(lost)   # leaving the block disconnects
                 finally:
+                    watcher.cancel()
                     if sender in server.listeners:
                         server.listeners.remove(sender)
+                    print(f"[control] remote link ended; received {heard['chunks']} message(s), "
+                          f"{heard['bytes']} byte(s) this time")
         except Exception as error:
-            print(f"[control] bluetooth error: {error}")
+            print(f"[control] bluetooth error: {error!r}")
 
         await server.submit("set_bluetooth", {"status": "disconnected"})
         await _wait_or_retry(asyncio.Event(), 2)

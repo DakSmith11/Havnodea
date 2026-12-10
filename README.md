@@ -33,6 +33,7 @@ From the root of the repo:
 
 ```bash
 pixi install
+pixi install -e shared
 pixi run -e shared build-audio     # builds the C++ audio engine (do this once, and again if Audio/*.cpp changes)
 pixi run -e shared app             # opens the app window
 ```
@@ -190,6 +191,13 @@ If the remote sends something the Backend does not understand, the line shows `-
 - Remote pins (Teensy 4.1): voice buttons S, A, T, B on pins 2, 3, 4, 5; play/pause 6; next 18;
   number pad digits 1 to 5 on pins 7 to 11 and digits 6, 7, 8, 9, 0 on pins 13, 14, 15, 16, 17;
   Submit on pin 12. There are no LEDs. (Pin 13 is also the Teensy's built-in LED, so that LED may glow dimly.)
+- **Connects but buttons do nothing?** The terminal prints `[control] received N bytes: ...` for everything
+  the remote sends, before the app interprets it. If those lines never appear, nothing is reaching the
+  app. Close the app and run `pixi run -e shared ble-check`: it connects to the remote on its own, lists
+  the Bluetooth characteristics and prints every message as it arrives (add `--write` to also send a test
+  line that should show up in the Teensy's USB serial monitor). Messages shown there but not in the app
+  point at the app; nothing shown there points at the remote (Teensy TX1 to HM-10 RX wiring, 9600 baud on
+  both, firmware). A phone app such as nRF Connect or LightBlue (subscribe to `FFE1`) is a good second check.
 - Firmware: open the repo in PlatformIO and upload `teensy.cpp` (`platformio.ini` has the board and the
   serial monitor port, which you may need to change from `COM3`).
 
@@ -231,7 +239,8 @@ After adding anything, commit both `pixi.toml` and `pixi.lock`. Everyone else th
 | `No module named 'webview'` (or other missing modules) | Run tasks with `-e shared`, then `pixi install`. |
 | Build fails at the linking step | Check the folder path first. The build script handles spaces, so also confirm Visual Studio Build Tools are installed. Delete the `build/` folder and try again. |
 | "Remote: Bluetooth is off" | Turn Bluetooth on in Windows, then Settings > Reconnect remote. Or run with `--no-ble`. |
-| Added a picture and nothing happens | Check the terminal for `work_failed`. Only PNG and JPG work right now. |
+| Added a picture and nothing happens | The red message in the app says why (it is also in the terminal as `[omr] FAILED`). Only PNG and JPG work right now. homr's full output is saved as `homr_log.txt` in the piece's folder. Transparent-background PNGs are handled (flattened onto white). If it says no sheet music was found, use a straight, sharp image on a white background. |
+| An unexpected error such as "maximum recursion depth exceeded" | Send `backend.log` (in the data folder). Every uncaught error is written there with its full traceback. |
 | Red error on imports in VS Code | Confirm `pyrightconfig.json` is in the repo root and the interpreter is the Pixi one. |
 
 ## Known gaps

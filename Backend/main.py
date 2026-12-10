@@ -14,6 +14,7 @@ import asyncio
 import logging
 import logging.handlers
 import sys
+import threading
 
 import library
 import server
@@ -38,12 +39,22 @@ def setup_logging():
 
     logging.basicConfig(level=level, handlers=handlers, force=True)
 
+    # Anything that goes wrong without being caught (any thread, any background task) is written to the
+    # log with its full traceback, so a one-off error such as "maximum recursion depth exceeded" can be traced.
+    crash = logging.getLogger("crash")
+    sys.excepthook = lambda kind, value, tb: crash.error("uncaught error", exc_info=(kind, value, tb))
+    threading.excepthook = lambda a: crash.error("uncaught error in thread %s", getattr(a.thread, "name", "?"),
+                                                 exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+
 
 async def main(ble=None, web=None):
     """Run the Backend. The desktop app (UI/app.py) calls this in a background thread."""
     ble = ("--no-ble" not in sys.argv) if ble is None else ble
     web = ("--no-web" not in sys.argv) if web is None else web
     log = logging.getLogger("main")
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _loop, ctx: logging.getLogger("crash").error(
+            "%s", ctx.get("message", "error in a background task"), exc_info=ctx.get("exception")))
     srv = await server.start()
     if "--no-audio" not in sys.argv:
         try:

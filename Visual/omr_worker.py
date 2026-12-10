@@ -15,6 +15,7 @@ import queue
 import shutil
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 # backend_client.py lives in the Backend folder
@@ -41,6 +42,43 @@ def find_homr():
     return None
 
 
+def prepare_image(src, dst):
+    """Save the picture for homr as a plain white-background RGB PNG.
+
+    Screenshots and exported scores are often PNGs with a TRANSPARENT background. homr ignores the
+    transparency and sees a black page, so it finds no music at all (and exits without an error).
+    Flattening onto white first fixes that. Falls back to a plain copy if the picture can't be opened.
+    """
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(src) as opened:
+            picture = ImageOps.exif_transpose(opened)          # honour phone-camera rotation
+            if picture.mode in ("RGBA", "LA") or (picture.mode == "P" and "transparency" in picture.info):
+                picture = picture.convert("RGBA")
+                page = Image.new("RGB", picture.size, "white")
+                page.paste(picture, mask=picture.getchannel("A"))
+            else:
+                page = picture.convert("RGB")
+            page.save(dst, "PNG")
+        return dst
+    except Exception as error:
+        print(f"[omr] could not clean up the picture ({error}); using it as it is")
+        fallback = dst.with_suffix(src.suffix.lower())
+        shutil.copyfile(src, fallback)
+        return fallback
+
+
+def friendly_reason(output):
+    """Turn homr's last messages into something a person can act on."""
+    text = output.lower()
+    if "no noteheads or clefs found" in text or "no staffs found" in text:
+        return ("No sheet music was found in the picture. Use a straight, sharp image of the printed "
+                "staves on a white background.")
+    if "recursion" in text:
+        return "homr ran out of room analysing this picture (recursion limit). Try a cleaner or cropped image."
+    return None
+
+
 def run_omr(job, client):
     piece_id = job["piece_id"]
 
@@ -60,8 +98,7 @@ def run_omr(job, client):
         return fail("homr is not installed in this environment")
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    image = out_dir / ("score" + src.suffix.lower())
-    shutil.copyfile(src, image)
+    image = prepare_image(src, out_dir / "score.png")
     for old in out_dir.glob("*.musicxml"):             # clear results from an earlier attempt
         old.unlink()
 
@@ -70,13 +107,18 @@ def run_omr(job, client):
                                 timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return fail("homr took too long and was stopped")
+    everything = (result.stdout or "") + "\n" + (result.stderr or "")
+    try:                                               # keep homr's full output for troubleshooting
+        (out_dir / "homr_log.txt").write_text(everything, encoding="utf-8")
+    except OSError:
+        pass
     if result.returncode != 0:
-        tail = (result.stderr or result.stdout or "unknown error").strip().splitlines()[-1]
-        return fail(f"homr failed: {tail}")
+        lines = [l for l in everything.strip().splitlines() if l.strip()]
+        return fail(friendly_reason(everything) or f"homr failed: {lines[-1] if lines else 'unknown error'}")
 
     outputs = sorted(out_dir.glob("*.musicxml"), key=lambda p: p.stat().st_mtime)
     if not outputs:
-        return fail("homr finished but produced no MusicXML file")
+        return fail(friendly_reason(everything) or "homr finished but produced no MusicXML file")
 
     print(f"[omr] done: {outputs[-1]}")
     client.request("omr_done", {"piece_id": piece_id, "path": str(outputs[-1])})
@@ -107,6 +149,7 @@ def main():
         try:
             run_omr(job, client)
         except Exception as error:                      # never let one bad file kill the worker
+            traceback.print_exc()
             client.request("work_failed", {"piece_id": job["piece_id"], "step": "omr",
                                            "message": f"unexpected error: {error}"})
 
