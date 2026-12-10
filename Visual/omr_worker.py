@@ -26,20 +26,24 @@ IMAGE_TYPES = {".png", ".jpg", ".jpeg"}
 TIMEOUT_SECONDS = 600
 
 
-def find_homr():
-    """Locate the homr command installed in this Pixi environment."""
+def homr_command():
+    """The command that runs homr, as a list.
+
+    It runs homr through this same Python (python -m homr.main) instead of the homr.exe launcher,
+    because pip-made launchers have the install folder written into them and break when the
+    whole folder is copied somewhere else (the portable flash-drive copy).
+    """
     override = os.environ.get("HOMR_COMMAND")          # handy for testing
     if override:
-        return override
+        return [override]
+    try:
+        import importlib.util
+        if importlib.util.find_spec("homr") is not None:
+            return [sys.executable, "-m", "homr.main"]
+    except (ImportError, ValueError):
+        pass
     found = shutil.which("homr")
-    if found:
-        return found
-    exe_dir = Path(sys.executable).parent
-    for folder in (exe_dir, exe_dir / "Scripts", exe_dir / "bin"):
-        for name in ("homr.exe", "homr"):
-            if (folder / name).exists():
-                return str(folder / name)
-    return None
+    return [found] if found else None
 
 
 def prepare_image(src, dst):
@@ -93,7 +97,7 @@ def run_omr(job, client):
         return fail(f"File not found: {src}")
     if src.suffix.lower() not in IMAGE_TYPES:
         return fail("Only PNG and JPG images are supported so far (PDF support is not built yet)")
-    homr = find_homr()
+    homr = homr_command()
     if not homr:
         return fail("homr is not installed in this environment")
 
@@ -103,7 +107,7 @@ def run_omr(job, client):
         old.unlink()
 
     try:
-        result = subprocess.run([homr, str(image)], capture_output=True, text=True,
+        result = subprocess.run([*homr, str(image)], capture_output=True, text=True,
                                 timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return fail("homr took too long and was stopped")

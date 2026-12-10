@@ -231,6 +231,25 @@ After adding anything, commit both `pixi.toml` and `pixi.lock`. Everyone else th
   (The `HOMR` entry in `.gitmodules` is a leftover and is not used.)
 - homr is AGPL-3.0. Keep that in mind before we ship.
 
+## Demo copy on a flash drive (Windows)
+
+A portable copy carries its own Python, homr models and sound engine, so nothing is installed on the
+computer you plug it into, and the library (`MusicData`) stays on the drive. It is Windows-only because
+it is a copy of the Windows environment, and it needs the Microsoft Edge WebView2 runtime (Windows 10/11
+normally has it). Plan for about 3 GB and a USB 3 drive.
+
+Build it on a Windows machine where the app already runs:
+
+1. `pixi install`
+2. `pixi run -e shared build-audio` (builds the sound engine)
+3. `pixi run -e shared prepare-homr` (once, with internet; downloads homr's models)
+4. `pixi run -e shared python tools/make_portable.py E:\` (use your drive letter; add `--check-only` to just test steps 1 to 3)
+
+On the drive, open `Havnodea` and double-click `Havnodea.bat` (or `Havnodea-no-remote.bat` to skip the
+Bluetooth search). `Havnodea.bat --check` from a terminal in that folder runs a self-test of the computer
+(window, sound output, models, engine). Do this on a different computer BEFORE the demo day.
+Run step 4 again after any code change; your `MusicData` folder is kept.
+
 ## Troubleshooting
 
 | Problem | Fix |
