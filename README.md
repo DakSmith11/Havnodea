@@ -6,16 +6,21 @@ either on screen or with a small Bluetooth remote.
 
 Everything runs on the computer. After the first install, it should not need Wi-Fi.
 
-## Where the project is right now
+## Where the project ended (December 2026)
 
-| Piece | Status |
+This was a senior design project. It works as a desktop app on its own; the remote did not make it to a
+working state. Anyone picking it up should also read **[CARRY_ON.md](CARRY_ON.md)**, which lists the open
+problems, what we tried, and ideas.
+
+| Piece | Status at hand-off |
 |---|---|
 | Window and buttons (UI) | Working. Buttons, library search, measure box, settings, error messages. |
 | Backend (state, library, logging) | Working. Prints every request and every state change. |
-| Reading sheet music (homr) | Working for PNG and JPG images. PDFs are not read yet (see Known gaps). |
-| Bluetooth remote | Working on the Backend side. Optional: the app runs fine without it. |
-| Audio (C++ engine + `Backend/audio_service.py`) | Working. Plays through the computer's default sound output. Play, pause, jump to a measure, the S/A/T/B buttons and volume all act on the real sound. |
-| Splitting voices (`Backend/voices.py`) | Working on the sample. Splits each vocal staff into its two voices by pitch (see below). |
+| Reading sheet music (homr) | Working for PNG and JPG pictures of a clear, two-staff hymn layout. No PDFs, one page only. Busy or unusual scores can fail. |
+| Audio (C++ engine + `Backend/audio_service.py`) | Working. Plays through the computer's default sound output. Play, pause, jump to a measure, the S/A/T/B buttons and volume all act on the real sound. The sound itself is basic (see Known gaps). |
+| Splitting voices (`Backend/voices.py`) | Working on the pieces we tried. Splits each vocal staff into two voices by pitch (see below). Struggles with chords of three or more notes. |
+| Bluetooth remote | **Not working end to end.** The Backend finds and connects to the remote, but no button presses arrive. The team believes the cause is the button wiring or soldering (hardware). The app works without the remote. |
+| Flash-drive copy | Built by `tools/make_portable.py` (Windows only). |
 
 ## Quick start (for teammates)
 
@@ -95,7 +100,8 @@ for a measure that does not exist) come back as a red message in the window.
 | `Visual/` | `omr_worker.py`: waits for a "read this picture" request, runs homr, and reports back. |
 | `UI/` | `app.py` starts the whole app. `1020/1020.html` and `1020/ui_link.js` are the real interface. `uimain_test_be.py` is an older Tkinter test window. Other files in here (`uimain.py`, `uimain09`, `0930.html`, ...) are earlier design drafts. |
 | `Audio/` | The C++ audio engine (parser, synthesizer, playback, filters) and its interface notes (`*_interface.txt`). Built into a Python module called `music_engine`. Start with `Audio/README.txt` and `backend_integration.txt`. |
-| `tools/` | `build_audio.py`, the build script behind `build-audio`. |
+| `tools/` | `build_audio.py` (the script behind `build-audio`), `ble_check.py` (tests the remote without the app), `make_portable.py` and `portable_check.py` (the flash-drive copy). |
+| `CARRY_ON.md` | Hand-off notes for whoever continues the project: the open problems and ideas. |
 | `teensy.cpp`, `platformio.ini` | Firmware for the Teensy 4.1 remote. Built with PlatformIO, not Pixi. |
 | `HOMR_Tests/` | A sample picture and the MusicXML homr made from it. |
 | `pixi.toml`, `pixi.lock` | The exact package versions for everyone. |
@@ -105,7 +111,8 @@ for a measure that does not exist) come back as a red message in the window.
 ## Where your data goes
 
 Everything the app saves lives in one folder, `MusicData/` in the repo root (Pixi sets this for you).
-The packaged app will use `~/MusicReader` instead.
+If `MUSIC_READER_DATA` is not set (for example when running the Python files directly), it falls back to
+`MusicReader` in your home folder. The flash-drive copy keeps it in a `MusicData` folder on the drive.
 
 ```
 MusicData/
@@ -171,6 +178,12 @@ If the remote sends something the Backend does not understand, the line shows `-
 
 ## The Bluetooth remote
 
+**Status at hand-off:** the app finds the remote (Bluetooth name `DSD TECH`) and connects, but button presses
+never arrive. The team believes the problem is the button wiring or soldering on the remote, so that part
+needs to be redone and retested. The Backend side was tested with simulated remotes (split messages, line
+endings, data arriving from another thread) and behaved correctly, but it has never received a real button
+press. The notes below describe how it is meant to work.
+
 - The Backend looks for a Bluetooth device named **DSD TECH** (the HM-10 chip on the remote).
 - No remote, or Bluetooth turned off? The app still works. The status badge says so, and
   **Settings > Reconnect remote** tries again right away.
@@ -228,8 +241,8 @@ After adding anything, commit both `pixi.toml` and `pixi.lock`. Everyone else th
 - Never edit or commit anything inside `.pixi/`.
 - Always commit `pixi.toml` and `pixi.lock` together.
 - homr comes from Pixi (a pinned version from GitHub). You do not need to clone it.
-  (The `HOMR` entry in `.gitmodules` is a leftover and is not used.)
-- homr is AGPL-3.0. Keep that in mind before we ship.
+- homr is AGPL-3.0, and the flash-drive copy includes it. Check what that means for you before sharing
+  or publishing the app. This repo does not yet have a license file of its own.
 
 ## Demo copy on a flash drive (Windows)
 
@@ -260,20 +273,25 @@ Run step 4 again after any code change; your `MusicData` folder is kept.
 | "Remote: Bluetooth is off" | Turn Bluetooth on in Windows, then Settings > Reconnect remote. Or run with `--no-ble`. |
 | Added a picture and nothing happens | The red message in the app says why (it is also in the terminal as `[omr] FAILED`). Only PNG and JPG work right now. homr's full output is saved as `homr_log.txt` in the piece's folder. Transparent-background PNGs are handled (flattened onto white). If it says no sheet music was found, use a straight, sharp image on a white background. |
 | An unexpected error such as "maximum recursion depth exceeded" | Send `backend.log` (in the data folder). Every uncaught error is written there with its full traceback. |
+| The app crashes or will not open at start-up, with a lot of text in the terminal | Close every window and end leftover `python.exe` processes in Task Manager (a previous run may still hold ports 8765 or 8766), then start again. The first lines of `MusicData/backend.log` and the last error in the terminal are what to look at. We saw this often and did not find the cause (see CARRY_ON.md). |
 | Red error on imports in VS Code | Confirm `pyrightconfig.json` is in the repo root and the interpreter is the Pixi one. |
 
 ## Known gaps
 
-- Only the vocal staves are used. Piano is not played or shown.
-- Voices are worked out from the notes (see the table above), tuned on one sample piece. A solo that is
-  really a unison written as a single note head can silence a voice. Check `voices_report.txt`.
-- homr is assumed to miss no notes. If it does, the affected part will sound wrong.
-- PDFs: the file picker allows them and the window can preview them, but the reading step only accepts
-  PNG and JPG. One PDF page needs converting to an image first, and multi-page PDFs are not handled.
-- homr still needs internet once (`prepare-homr`). A fully offline run is not confirmed.
+The full list, with what we tried, is in [CARRY_ON.md](CARRY_ON.md). In short:
+
+- **Remote:** connects but sends nothing the app can see (probably hardware). No status lights on it.
+- **Sound quality:** the notes are synthesized and sound thin and plucked, closer to a harpsichord than a
+  piano. Notes do not sustain across a barline the way a played hymn would.
+- **Input:** PNG and JPG only, one page. PDFs and multi-page scores are refused by our worker, although homr itself can read both. Busy pictures can fail to read, and
+  homr is assumed to miss no notes. If it does, the affected part will sound wrong.
+- **Voices:** only the two top staves are used (S/A and T/B). Chords of three notes in one staff, and
+  more complex layouts, are not handled well. The rules were tuned on a small number of pieces. Check `voices_report.txt`.
+- **Piano:** the accompaniment is ignored. A piano button was planned and removed.
+- **Start-up:** the app sometimes crashed at launch and printed a lot of messages first.
+- Filter buttons change the sound as soon as they are pressed (about a 5 ms fade).
 - The library cannot delete pieces from inside the app.
-- Filter buttons change the sound as soon as they are pressed (there is about a 5 ms fade).
-- Not yet tested on a real sound device and the real remote together.
+- homr needs internet once (`prepare-homr`). A fully offline run was not tested end to end.
 
 ## Team workflow
 
@@ -284,8 +302,6 @@ Branch strategy: five people working on separate folders, so branch per feature 
 Each person works on their own branch, for example `feature/audio-synthesis` or `feature/ui-dropdown`,
 and opens a pull request into `dev` when their piece is ready.
 
-## Project issues
-- Quality of sound (accurate synthesis)
-- Missing small notation
-- Time table
-- Correction of score (just make a good program)
+## Hand-off
+
+See [CARRY_ON.md](CARRY_ON.md).
